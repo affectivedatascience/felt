@@ -62,6 +62,8 @@ The runner writes per-command elapsed seconds, the Git revision, and the full el
 
 Two earlier timings provide context. The July 2026 extraction logs span **1 h 45 min 58.166 s** across three concurrent shards (2,445 CSVs written and 7 reused). The August smoothing manifest recorded **95.783037 s** for 2,452 files with 12 workers, including filtering and QC aggregation. Each measurement covers its own stage.
 
+On the December workstation, the seven-view renderer took **34.506 s** for the 98-frame speech trial `01-01-01-01-01-01-01` with one render worker while the full extraction was active. All seven files passed independent decoded-frame and stream checks.
+
 ## Outputs for analysis and sharing
 
 | Output directory | Contents |

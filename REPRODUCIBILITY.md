@@ -118,7 +118,9 @@ rows belong only to the historical Py-Feat 0.6.2 dataset under `062/`.
 
 The September 2026 smoothing checkpoint signature was
 `abc92430897d564c9fc027431d7f283cae11fa731016996dbd50dcf1bac973e0`.
-The current checkpoint schema includes the revised smoothed CSV layout. Old
+The current checkpoint signature is
+`b435034bf3cf80b541c9695af3e966d026e75be1f9d6400967bc3f907b9c7686`,
+which includes the revised smoothed CSV layout. Old
 checkpoints require regeneration with stage 3's `--overwrite` option when
 using an existing tree. The approved filter cutoffs are the same.
 The current video inventory contains 17,164 non-empty MP4s, exactly 2,452 for
