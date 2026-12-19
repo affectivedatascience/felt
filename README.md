@@ -1,516 +1,93 @@
-# FELT dataset processing scripts
+# FELT facial motion from RAVDESS
 
-This repository contains the Python scripts used to generate the FELT facial-tracking outputs from the RAVDESS audiovisual video files. The pipeline runs Py-Feat on RAVDESS videos, checks missing values, filters and smooths selected tracking columns, generates visualization videos, and packages the final release archives.
+FELT pairs each full audiovisual RAVDESS speech or song trial with a raw Py-Feat tracking table, a smoothed motion table, and seven visualization videos. The reference corpus contains **2,452 trials** (1,440 speech and 1,012 song) and **299,854 decoded frames**. Each CSV row corresponds to one source frame.
 
-FELT v2 covers 2,452 audiovisual trials (1,440 speech and 1,012 song),
-299,854 frame rows, and seven visualization products per trial. The repository
-tracks the processing code, environment lockfile, and approved correction and
-smoothing artifacts. Source videos and generated datasets are stored separately
-under `01_data/`, which is excluded from Git.
+For the paper, start with the [processing methods](docs/DATASET_PROCESSING_WRITEUP.md), [data dictionary](DATA_DICTIONARY.md), and [raw-motion QC measures](docs/RAW_MOTION_QC.md). Historical full-corpus results and the two-trial reproduction are dated in the [validation record](docs/REPRODUCIBILITY_VALIDATION.md).
 
-## Getting started
+## Reproduce the dataset
 
-Install `uv` and an FFmpeg runtime compatible with the locked environment;
-Windows extraction requires a shared FFmpeg build (see [Python environment](#python-environment)).
-The commands below show the processing stages. For release reproduction, follow
-[PIPELINE.md](PIPELINE.md), including pre-correction QC, post-correction QC,
-decoded-video validation, and packaging.
-
-```bash
-# Setup uv environment
-cd 02_code
-uv sync --frozen
-
-# 0. Download, extract, prepare, and validate RAVDESS
-uv run python src/tools/prepare_ravdess_inputs.py
-
-# 1. Extract raw tracking motion data
-uv run python src/1_extract_raw_tracking.py
-
-# 2. Fill missing values
-uv run python src/2_fill_missing_values.py
-
-# 3. Clean trajectories
-uv run python src/3_clean_signals.py --workers 12
-
-# 4. Generate visualisations
-uv run python src/4_generate_visualizations.py --workers 2
-
-# 5. After the QC steps in PIPELINE.md, validate the release inventory
-uv run python src/5_package_release.py --dry-run
-```
-
-## Repository structure
-
-```text
-felt/
-├── 01_data/
-│   ├── 00_downloads/
-│   │   └── ravdess/
-│   ├── 01_input/
-│   │   ├── Actor_01/
-│   │   ├── Actor_02/
-│   │   └── ...
-│   └── 02_output/
-│       ├── 01_raw_motion/
-│       ├── 02_smoothed_motion/
-│       ├── 03_smoothed_video/
-│       ├── 04_release_archives/
-│       ├── qc/
-│       ├── logs/
-│       └── plots/
-└── 02_code/
-    ├── pyproject.toml
-    ├── uv.lock
-    └── src/
-        ├── 1_extract_raw_tracking.py
-        ├── 2_fill_missing_values.py
-        ├── 3_clean_signals.py
-        ├── 4_generate_visualizations.py
-        ├── 5_package_release.py
-        ├── experimental/
-        ├── tools/
-        │   ├── create_release_archives.py
-        │   ├── download_ravdess_archives.py
-        │   ├── prepare_ravdess_inputs.py
-        │   └── plot_raw_smooth.py
-        └── utils/
-            ├── __init__.py
-            ├── ffmpeg_runtime.py
-            ├── felt_paths.py
-            └── video_rendering.py
-```
-
-## Preparing RAVDESS inputs
-
-With `uv` installed, run this single command from the cloned repository root:
-
-```bash
-uv run --project 02_code python 02_code/src/tools/prepare_ravdess_inputs.py
-```
-
-`uv` sets up the project's Python environment automatically. The script downloads
-all RAVDESS speech and song video archives from Zenodo, checks their layout,
-extracts them into `01_data/01_input/Actor_XX/`, and validates the complete input
-inventory. No separate download, extraction, or validation command is needed.
-If you are already in `02_code/`, use the shorter command shown in Getting started.
-
-Successful validation confirms 4,904 MP4s, including the 2,452 full audiovisual
-speech/song videos used by FELT v2 (1,440 speech and 1,012 song). Video-only
-files are retained but are not selected for FELT processing. Actor 18 has no
-song recordings and its song archive is skipped automatically.
-
-Validation checks filenames, actor folders, nonempty files, duplicate filename
-stems, and expected counts. It writes `ravdess_input_manifest.csv` and
-`ravdess_input_summary.json` under `01_data/02_output/qc/`. The command exits
-with an error if preparation or validation fails; it reports inputs ready only
-after validation passes. This inventory check does not decode every video.
-
-Downloaded ZIPs are retained in `01_data/00_downloads/ravdess/`. The script is
-safe to rerun: existing extracted files are retained when their size and CRC-32
-match the archive. A different existing file causes the script to stop unless
-`--overwrite` is explicitly supplied. Downloads and extraction use `.part`
-files so incomplete files are not mistaken for finished files.
-
-<details>
-<summary>Manual download and RAVDESS input structure</summary>
-
-Download the `Video_Speech_Actor_XX.zip` and `Video_Song_Actor_XX.zip`
-archives from the [RAVDESS Zenodo record](https://zenodo.org/records/1188976)
-for actors 01–24, excluding the nonexistent Actor 18 song archive.
-
-To let FELT extract and validate manually downloaded ZIPs, place them in
-`01_data/00_downloads/ravdess/` and run from the repository root:
-
-```bash
-uv run --project 02_code python 02_code/src/tools/prepare_ravdess_inputs.py --skip-download
-```
-
-Alternatively, extract the ZIPs yourself, merging speech and song files into
-each actor folder. Retain both full audiovisual and video-only MP4s so the
-complete inventory passes validation:
-
-```text
-01_data/01_input/
-├── Actor_01/
-├── Actor_02/
-├── ...
-└── Actor_24/
-```
-
-Then validate the manually prepared input from the repository root:
-
-```bash
-uv run --project 02_code python 02_code/src/tools/validate_ravdess_inputs.py
-```
-
-Each RAVDESS filename contains seven hyphen-separated fields:
-
-```text
-modality-vocal_channel-emotion-intensity-statement-repetition-actor
-```
-
-Relevant fields:
-
-```text
-modality:      01 = full audiovisual, 02 = video-only, 03 = audio-only
-vocal channel: 01 = speech, 02 = song
-```
-
-For downloads only, the standalone helper remains available:
-
-```bash
-uv run --project 02_code python 02_code/src/tools/download_ravdess_archives.py
-```
-
-</details>
-
-## Python environment
-
-This project uses `uv` for Python environment management. The project file is
-located in `02_code/pyproject.toml`, and the resolved environment is recorded
-in `02_code/uv.lock`.
-The Py-Feat 2 environment requires Python 3.11-3.13.
-
-From the repository root:
-
-```bash
-cd 02_code
-uv sync --frozen
-```
-
-All commands below assume you are running from `02_code/`. By default, `uv sync`
-creates the project environment at `02_code/.venv/`.
-The lockfile installs Py-Feat 2.0.3 with PyTorch 2.13, TorchVision 0.28, and
-TorchCodec 0.14 from the CUDA 13.0 PyTorch index.
-
-On Windows, TorchCodec also requires an FFmpeg 4–8 shared build whose
-directory contains DLLs such as `avcodec-62.dll`. The static FFmpeg executable
-supplied by Scoop or `imageio-ffmpeg` is not sufficient.
-One isolated option is:
+Run these commands from the repository root. Install `uv`, Git, and FFmpeg with `ffprobe`. On Windows, TorchCodec needs the DLLs from a **shared FFmpeg 4–8** installation. Set `FFMPEG_DIR` to the directory containing the matching `ffmpeg.exe`, `ffprobe.exe`, and `avcodec-*.dll`, or supply that directory with `--ffmpeg-bin`. The lockfile selects Py-Feat 2.0.3, PyTorch 2.13, TorchVision 0.28 and TorchCodec 0.14. [Environment troubleshooting](TROUBLESHOOTING.md)
 
 ```powershell
-conda create --prefix "$env:LOCALAPPDATA\felt-ffmpeg" -c conda-forge "ffmpeg>=8,<9" -y
-$env:FFMPEG_DIR = "$env:LOCALAPPDATA\felt-ffmpeg\Library\bin"
+uv sync --project 02_code --frozen
+uv run --project 02_code --frozen python -m pytest 02_code/tests -q -p no:cacheprovider -o pythonpath=src
 ```
 
-For CPU extraction, pass `--device cpu`; no source edit is required. See
-[TROUBLESHOOTING.md](TROUBLESHOOTING.md) for CUDA and TorchCodec checks.
+For a new checkout, download and prepare the input videos once. The helper fetches the actor archives from the [RAVDESS source record](https://zenodo.org/records/1188976), extracts into `01_data/01_input/Actor_XX/`, and validates 4,904 MP4s. Actor 18 contributes speech only. Use `--skip-download` if the ZIPs are already in `01_data/00_downloads/ravdess/`. If all MP4s are already restored, proceed directly to the timed run. Its first step validates the inputs.
 
-Run scripts with:
-
-```bash
-uv run python src/<script_name>.py
+```powershell
+uv run --project 02_code --frozen python 02_code/src/tools/prepare_ravdess_inputs.py
 ```
 
-Example:
+Choose a new output directory. Preview the exact command sequence, then start the full run. For alternate source videos, pass `--input-root` to both commands. GPU extraction is the default. Use `--device cpu` for CPU extraction.
 
-```bash
-uv run python src/1_extract_raw_tracking.py
+```powershell
+uv run --project 02_code --frozen python 02_code/src/run_release.py --output-root 01_data/release_run --plan
+uv run --project 02_code --frozen python 02_code/src/run_release.py --output-root 01_data/release_run
 ```
 
-The raw extraction stage uses Py-Feat 2.0.3 `Detectorv2`.
+The runner performs extraction, decodes source videos for QC, preserves the pre-correction reports, applies the one reviewed repair, audits corrected data, smooths trajectories, renders seven views per trial, decodes each output video, and builds three verified archives. A failed command stops the sequence. For individual commands, existing output trees, or recovery after interruption, see the [stage-by-stage pipeline](PIPELINE.md).
 
-## Pipeline scripts
+## Generate quality control
 
-Run the numbered scripts sequentially from `02_code/`. Run the QC steps in
-[PIPELINE.md](PIPELINE.md) between stages and preserve the pre-correction
-reports before stage 2 modifies raw data.
+A full release run generates QC automatically. To regenerate **post-correction raw-motion QC** for an existing output directory, point the command at the parent of `01_raw_motion/`. This requires the matching source MP4s. Use `--input-root` if they are outside the default location.
 
-### 1. Extract raw tracking
-
-```bash
-uv run python src/1_extract_raw_tracking.py
+```powershell
+uv run --project 02_code --frozen python 02_code/src/run_release.py --raw-qc-only --output-root 01_data/release_run
 ```
 
-This runs Py-Feat on valid full audiovisual RAVDESS speech/song videos and
-writes raw CSV tracking files to:
+| Evidence under the output root | What to use it for |
+| --- | --- |
+| `qc/ravdess_input_summary.json` | Verify the selected speech and song inventories. |
+| `qc/pyfeat_v2_pre_correction/` and `qc/missing_value_correction_audit.csv` | Document the original failure and the repair of frame 36 in one Actor 10 song trial. A fresh extraction supplies the pre-correction evidence. |
+| `qc/pyfeat_v2_post_correction/qc_summary.json` | Verify 2,452 CSVs, 299,854 rows, zero missing/infinite cells, and 2,452 matches to decoded source lengths. |
+| `qc/raw_motion_report/` | Find overall and per-actor gate counts, any failures, continuous-value statistics, out-of-frame details and two overview plots. A passing failures CSV has only a header. |
+| `qc/au_binary_histograms/` and `qc/blendshape_histograms/` | Inspect score distributions, reusable bin counts and range checks. |
+| `qc/challis_smoothing/` | Inspect the smoothing manifest, errors, clipping counts and signal fidelity. |
+| `qc/visualization_outputs_summary.json` | Verify 17,164 decoded MP4s across all seven views. |
 
-```text
-01_data/02_output/01_raw_motion/
-├── speech/
-│   ├── Actor_01/
-│   └── ...
-└── song/
-    ├── Actor_01/
-    └── ...
+The historical raw audit found out-of-frame landmark or mesh x/y coordinates in 90 trials and 2,895 distinct frames. These are diagnostics for reviewing coordinates near the image boundary. Counts use the dimensions on each row and exclude mesh depth. The overall gate and diagnostic counts are available in the repository. [Reference counts](docs/REFERENCE_RAW_QC_COUNTS.csv) · [Bounds, units and per-tool commands](docs/RAW_MOTION_QC.md)
+
+## Machine configuration and runtime
+
+| Component | December 2026 workstation |
+| --- | --- |
+| OS | Windows 11 Home 26H2, build 26300.10251 |
+| CPU and RAM | AMD Ryzen 7 9700X, 8 cores / 16 threads, 31.16 GiB of OS-visible physical memory |
+| GPU | NVIDIA GeForce RTX 5070 Ti, 16,303 MiB reported VRAM, driver 617.42 |
+| Runtime | Python 3.11.15, uv 0.13.7, Py-Feat 2.0.3, PyTorch 2.13.0+cu130, CUDA 13.0, TorchCodec 0.14.0+cu130, shared FFmpeg 8.0.1 |
+| Execution | 1 extraction worker, batch size 1, 0 Py-Feat loader workers, 12 smoothing workers, 2 rendering workers, 16 video-QC workers |
+
+The runner writes per-command elapsed seconds, the Git revision, and the full elapsed time to `logs/release_timing.json`. Timing starts before input validation and ends after archive verification. Dependency installation and the initial RAVDESS download are separate.
+
+Two earlier timings provide context. The July 2026 extraction logs span **1 h 45 min 58.166 s** across three concurrent shards (2,445 CSVs written and 7 reused). The August smoothing manifest recorded **95.783037 s** for 2,452 files with 12 workers, including filtering and QC aggregation. Each measurement covers its own stage.
+
+## Outputs for analysis and sharing
+
+| Output directory | Contents |
+| --- | --- |
+| `01_raw_motion/{speech,song}/Actor_XX/` | Raw Detectorv2 CSVs with the original saved index, a separate zero-based `frame` field, and portable video references. |
+| `02_smoothed_motion/{speech,song}/Actor_XX/` | Filtered motion CSVs with a single `frame` in the first column. The redundant saved index is omitted. |
+| `03_smoothed_video/felt_visualization_set/{speech,song}/` | AU heatmap, blendshape heatmap, AU-driven mesh animation, and contour/tessellation versions of both landmark-only and source-overlay videos. |
+| `04_release_archives/` | `01_raw_motion.zip`, `02_smoothed_motion.zip`, `03_smoothed_video.zip`, `release_manifest.json`, and `SHA256SUMS.txt`. |
+
+For a collaborator analyzing motion, share the two motion ZIPs, manifest, checksums and QC bundle from **one build**. Include the video ZIP for visual review. Build `04_release_archives/paper_qc.zip` after the timed run finishes. It contains the pre/post-correction summaries, repair audit, statistics, diagnostic plots, smoothing evidence, video QC and timing.
+
+```powershell
+uv run --project 02_code --frozen python 02_code/src/tools/package_paper_qc.py --output-root 01_data/release_run
 ```
 
-The script skips existing output files by default.
+The CSV `input` value is relative to the RAVDESS input root. Point media-reading analyses at a local copy of the source recordings. Inputs, generated data, and archives live under the Git-ignored `01_data/` tree. The [pipeline guide](PIPELINE.md) also lists optional speech/song downloads.
 
-The released CSVs retain the Py-Feat 2.0.3 `Detectorv2` tabular schema and can be loaded for measurement-based Py-Feat analyses. Their `input` values are portable RAVDESS-relative identifiers rather than extraction-machine paths. Py-Feat functions that reopen the original media therefore require these identifiers to be rebased to the user's local RAVDESS directory after loading. Smoothed CSVs retain the same schema but contain FELT-derived filtered measurements; they are not unmodified detector output. See [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) for the complete interoperability and raw-versus-smoothed description.
+Positive Detectorv2 roll tilts towards the subject's right. In the corrected four landmark views, positive pure roll lifts the red axis towards the viewer's upper right. The correction affects the colored axes on the two landmark-only and two landmark-overlay videos. It changes no pose measurements. For an older output tree, regenerate stage 3 and stage 4 with `--overwrite` before rebuilding archives with `--overwrite`.
 
-### 2. Fill missing values
+## Script layout
 
-```bash
-uv run python src/2_fill_missing_values.py
-```
+| Under `02_code/` | Purpose |
+| --- | --- |
+| `src/run_release.py`, `src/1_*.py` through `src/5_*.py` | Timed workflow and independently runnable production stages. |
+| `src/tools/` | Input preparation, release rendering and packaging, QC, and optional cutoff calibration. |
+| `src/utils/`, `config/` | Shared processing code, reviewed correction manifest, and approved smoothing cutoffs. |
+| `src/experimental/`, `src/legacy/` | Profiling, exploratory analyses, old renderers, and historical run helpers. |
 
-This applies only the versioned corrections listed in
-`02_code/config/missing_value_corrections_v2.csv`. It verifies the expected
-blank-cell count before replacing the failed model output from the preceding
-frame while retaining source/frame metadata, and
-writes an audit record. This stage modifies the listed raw file in place under:
-
-```text
-01_data/02_output/01_raw_motion/
-```
-
-This stage uses forward-fill missing-value handling, no numerical interpolation.
-The approved correction targets frame 36 of
-`song/Actor_10/01-02-05-01-01-01-10.csv`: all model outputs are copied from
-frame 35, including replacing the zero `FaceScore` failure sentinel. See the
-[processing methods](docs/DATASET_PROCESSING_WRITEUP.md) for the rationale.
-
-### 3. Clean signals
-
-The normal reproduction path uses the approved cutoff artifact tracked at
-`02_code/config/master_cutoffs_v2.json`:
-
-```bash
-uv run python src/3_clean_signals.py --workers 12
-```
-
-The stage verifies all 2,452 raw files against the artifact's path-independent
-size and content manifests before processing. Action Units and blendshapes are
-filtered by default in the official release profile.
-
-To reproduce the scientific cutoff-estimation analysis rather than the release
-pipeline, run:
-
-```bash
-uv run python src/tools/estimate_challis_cutoffs.py \
-  --workers 2 --include-action-units --include-blendshapes
-```
-
-Review its generated artifact and QC tables under
-`01_data/02_output/qc/challis_smoothing/`; re-estimation does not replace the
-tracked approved artifact automatically.
-
-This applies group-specific, corrected zero-phase Butterworth filters to face
-mesh, 68-point landmarks, head rotation, head translation, gaze, and face-box
-trajectories, and independent approved cutoffs to each Action Unit and
-blendshape column. Filtering all recoverable families preserves the option to
-create a geometry-only derivative later by restoring raw AU and blendshape
-columns; obtaining smoothed versions later would require rerunning the filters.
-
-Outputs are written to:
-
-```text
-01_data/02_output/02_smoothed_motion/
-├── speech/
-│   ├── Actor_01/
-│   └── ...
-└── song/
-    ├── Actor_01/
-    └── ...
-```
-
-### 4. Generate the seven canonical visualization products
-
-```bash
-uv run python src/4_generate_visualizations.py --dry-run
-uv run python src/4_generate_visualizations.py --workers 2
-```
-
-The renderer resumes safely: each trial is generated in private staging,
-checked for non-empty files and decoded frame counts, and atomically promoted.
-The seven H.264 products are:
-
-1. Action Unit region heatmap;
-2. blendshape region heatmap;
-3. AU-to-canonical-mesh animation;
-4. landmark-only contour mesh;
-5. landmark-only tessellation mesh;
-6. landmark-overlay contour mesh; and
-7. landmark-overlay tessellation mesh.
-
-The two overlay products require the original RAVDESS MP4s under
-`01_data/01_input/Actor_XX/`. The other five derive from the smoothed CSVs.
-All products are written beneath:
-
-```text
-01_data/02_output/03_smoothed_video/felt_visualization_set/
-├── speech/
-│   ├── AU_animation/
-│   ├── Landmark_only/
-│   └── Landmark_overlay/
-└── song/
-    ├── AU_animation/
-    ├── Landmark_only/
-    └── Landmark_overlay/
-```
-
-Each product directory contains `Actor_XX/` subdirectories. Landmark-only
-products use `mesh_only_contours` and `mesh_only_tessellation`; overlay
-products use `mesh_overlay_contours` and `mesh_overlay_tessellation`.
-
-### Quality control
-
-Run the [raw-motion QC workflow](docs/RAW_MOTION_QC.md) after the approved
-correction. It produces acceptance-gate counts, continuous-value statistics,
-AU and blendshape histograms, and landmark/mesh out-of-frame diagnostics.
-Nonzero out-of-frame counts are review observations and do not fail extraction.
-The full raw-corpus check found 90 affected files and 2,895 affected frames,
-with 8,866 flagged 68-point coordinate cells and 14,582 flagged mesh x/y cells.
-These counts use each row's frame dimensions and exclude mesh z.
-
-Before packaging, independently validate all visualization outputs with:
-
-```bash
-uv run python src/tools/qc_visualization_outputs.py --workers 16
-```
-
-## Tools
-
-Standalone helper scripts are stored in:
-
-```text
-02_code/src/tools/
-```
-
-### Download RAVDESS archives
-
-```bash
-uv run python src/tools/download_ravdess_archives.py
-```
-
-Downloads RAVDESS speech and song video archives into:
-
-```text
-01_data/00_downloads/ravdess/
-```
-
-For the normal setup path, use `src/tools/prepare_ravdess_inputs.py` instead;
-it downloads, extracts, and validates the inputs under `01_data/01_input/Actor_XX/`.
-
-### Plot raw versus smoothed signals
-
-```bash
-uv run python src/tools/plot_raw_smooth.py
-```
-
-Loads one raw CSV and its matching smoothed CSV, then plots a selected column for inspection. Output plots are written to:
-
-```text
-01_data/02_output/plots/
-```
-
-### Create release archives
-
-```bash
-uv run python src/5_package_release.py --dry-run
-uv run python src/5_package_release.py
-```
-
-The dry run fails unless the exact canonical inventories are present: 2,452 raw
-CSVs, 2,452 smoothed CSVs, and 17,164 MP4s. The full command creates and
-verifies three unified release ZIP files:
-
-```text
-01_raw_motion.zip
-02_smoothed_motion.zip
-03_smoothed_video.zip
-release_manifest.json
-SHA256SUMS.txt
-```
-
-Motion archives use maximum ZIP compression. MP4 members are stored without
-additional compression. Fixed member timestamps and ordering make repeated
-builds deterministic for unchanged inputs; the manifest also records a
-path-independent content digest for every component.
-
-Outputs are written to:
-
-```text
-01_data/02_output/04_release_archives/
-```
-
-For separate speech/song motion downloads, run the optional channel packager
-after the same release QC has passed:
-
-```bash
-uv run python src/tools/create_motion_channel_archives.py --dry-run
-uv run python src/tools/create_motion_channel_archives.py
-```
-
-It creates `raw_motion_speech.zip`, `raw_motion_song.zip`,
-`smoothed_motion_speech.zip`, and `smoothed_motion_song.zip` in the release
-archive directory, alongside `motion_channel_manifest.json` and
-`motion_channel_SHA256SUMS.txt`. Member paths retain the component, channel,
-and actor folders. These optional archives supplement the three unified ZIPs.
-
-## Documentation
-
-For the exact release command sequence, use [PIPELINE.md](PIPELINE.md). See
-[REPRODUCIBILITY.md](REPRODUCIBILITY.md) for the fixed scientific profile,
-acceptance counts, provenance requirements, and cross-machine tolerances. The
-[data dictionary](DATA_DICTIONARY.md) describes the 2,184-column Detectorv2
-schema. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for runtime issues.
-The [raw-motion QC guide](docs/RAW_MOTION_QC.md) lists the extraction gates,
-continuous-value statistics, generated reports, and exact rerun commands.
-The mixed generated logs, QC, previews, and caches are inventoried—without
-moving them—in the
-[output artifact classification](docs/OUTPUT_ARTIFACT_CLASSIFICATION.md).
-
-## Tests
-
-Run from `02_code/` after `uv sync --frozen`:
-
-```bash
-uv run python -m pytest -q -p no:cacheprovider -o pythonpath=src
-```
-
-For runtime issues, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
-
-## Output structure
-
-After running the full pipeline, the output directory should contain:
-
-```text
-01_data/02_output/
-├── 01_raw_motion/
-│   ├── speech/
-│   │   ├── Actor_01/
-│   │   └── ...
-│   └── song/
-│       ├── Actor_01/
-│       └── ...
-├── 02_smoothed_motion/
-│   ├── speech/
-│   │   ├── Actor_01/
-│   │   └── ...
-│   └── song/
-│       ├── Actor_01/
-│       └── ...
-├── 03_smoothed_video/
-│   └── felt_visualization_set/
-│       ├── speech/
-│       │   ├── AU_animation/
-│       │   ├── Landmark_only/
-│       │   └── Landmark_overlay/
-│       └── song/
-│           ├── AU_animation/
-│           ├── Landmark_only/
-│           └── Landmark_overlay/
-├── 04_release_archives/
-│   ├── 01_raw_motion.zip
-│   ├── 02_smoothed_motion.zip
-│   ├── 03_smoothed_video.zip
-│   ├── release_manifest.json
-│   └── SHA256SUMS.txt
-├── qc/
-├── logs/
-└── plots/
-```
-
-## Logs
-
-Processing logs are written to:
-
-```text
-01_data/02_output/logs/
-```
-
-Logs are useful for identifying extraction and smoothing errors. The release
-manifest and checksums are the authoritative packaging inventory.
+See the [reproducibility contract](REPRODUCIBILITY.md) for the scientific profile, numerical tolerances, and acceptance criteria.

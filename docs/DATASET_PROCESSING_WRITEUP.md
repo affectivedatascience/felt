@@ -121,7 +121,7 @@ run produced exact row/frame agreement for both a speech trial (98 rows) and a
 song trial (126 rows). The full rerun completed all 2,452 tasks successfully:
 1,440 speech CSVs and 1,012 song CSVs.
 
-Each Detectorv2 CSV contains 2,184 columns on disk, including the CSV index and
+Each raw Detectorv2 CSV contains 2,184 columns on disk, including the CSV index and
 metadata fields. The tracked content includes:
 
 - face rectangle and face-detection score;
@@ -139,6 +139,12 @@ fields provide temporal and source-file provenance. The source path in `input`
 is normalized to a portable `Actor_XX/filename.mp4` reference. The cleanup
 migration changed only that repeated metadata token in existing CSVs and did
 not reserialize numerical values.
+
+The revised smoothed tables contain 2,183 columns. Stage 3 checks agreement
+between the saved index and decoded frame number, then writes a single
+`frame` field first. In the four landmark videos the colored head axes use
+image coordinates: positive pure roll raises the rightward red axis and points
+the downward green axis towards the viewer's right.
 
 ## 2. QC during and after extraction
 

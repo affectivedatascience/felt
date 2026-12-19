@@ -116,8 +116,11 @@ single output row; this is recorded as a model/tracker diagnostic rather than a
 multiple-face correction list. The 24-file multi-face review and 125 removed
 rows belong only to the historical Py-Feat 0.6.2 dataset under `062/`.
 
-The approved smoothing configuration signature is
+The September 2026 smoothing checkpoint signature was
 `abc92430897d564c9fc027431d7f283cae11fa731016996dbd50dcf1bac973e0`.
+The current checkpoint schema includes the revised smoothed CSV layout. Old
+checkpoints require regeneration with stage 3's `--overwrite` option when
+using an existing tree. The approved filter cutoffs are the same.
 The current video inventory contains 17,164 non-empty MP4s, exactly 2,452 for
 each canonical view. `qc_visualization_outputs.py` performs the independent
 decoded-frame and stream-property acceptance audit, and stage 5 enforces the

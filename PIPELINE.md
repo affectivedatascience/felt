@@ -1,7 +1,12 @@
 # FELT v2 production pipeline
 
-Start from the repository root. Step 1 changes into `02_code/`; run all
-subsequent commands there, in order.
+For a fresh timed build, follow the [README](README.md#reproduce-the-dataset).
+The runner prints every command with `--plan`. The manual commands below use
+the default `01_data/02_output/` directory. Step 1 changes into `02_code/`,
+where all subsequent commands run. Use a fresh tree to reproduce
+pre-correction QC. An already repaired CSV cannot supply that evidence.
+On Windows set `FFMPEG_DIR` to the compatible shared build and put the same
+directory first on `PATH` for the standalone frame checks.
 
 ## 1. Install and test
 
@@ -28,11 +33,10 @@ tasks.
 
 ```powershell
 uv run python src/1_extract_raw_tracking.py `
-  --device cuda --batch-size 1 --workers 1 --pyfeat-num-workers 0 `
-  --ffmpeg-bin D:\ffmpeg\bin
+  --device cuda --batch-size 1 --workers 1 --pyfeat-num-workers 0
 ```
 
-Omit `--ffmpeg-bin` when FFmpeg is detected automatically. Use `--device cpu`
+Use `--ffmpeg-bin` to choose an explicit installation. Use `--device cpu`
 on a CPU-only system.
 
 ## 4. Run pre-correction QC
@@ -101,7 +105,7 @@ Expected: 2,452 smoothed CSVs and no rows in `smoothing_errors.csv`.
 
 ```powershell
 uv run python src/4_generate_visualizations.py --dry-run --list-pending
-uv run python src/4_generate_visualizations.py --workers 2 --ffmpeg-bin D:\ffmpeg\bin
+uv run python src/4_generate_visualizations.py --workers 2
 uv run python src/4_generate_visualizations.py --dry-run
 uv run python src/tools/qc_visualization_outputs.py --workers 16
 ```
@@ -128,6 +132,10 @@ These supplement the unified archives and write their own manifest and
 SHA-256 checksum file in the same output directory.
 
 ## Optional custom roots
+
+Set these before running the numbered stages and replace any explicit
+default-root report paths above. The timed runner handles these paths
+automatically with `--input-root` and `--output-root`.
 
 ```powershell
 $env:FELT_INPUT_DIR = "D:\RAVDESS\input"

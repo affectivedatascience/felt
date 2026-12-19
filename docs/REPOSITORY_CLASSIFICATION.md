@@ -39,7 +39,11 @@ Generated output artifacts are classified separately in
 | `02_code/src/tools/animate_au_mesh_csv.py` | Production dependency | Generate the AU-to-canonical-mesh view. |
 | `02_code/src/tools/plot_felt_sequence.py` | Production dependency | Supply mesh topology and sequence plotting used by canonical views. |
 | `02_code/src/tools/download_ravdess_archives.py` | Input preparation | Obtain RAVDESS archives; revise to verify source checksums and layout. |
-| `02_code/src/tools/monitor_full_extraction.ps1` | Operational support | Monitor a long production extraction run. |
+| `02_code/src/run_release.py` | Production entry point | Run the numbered stages, time each command and stop on a failed QC command. |
+| `02_code/src/tools/prepare_ravdess_inputs.py` | Input preparation | Restore the actor archives and validate the 4,904 source videos. |
+| `02_code/src/tools/qc_*histograms.py`, `qc_raw_motion_continuous_statistics.py`, `qc_out_of_frame_coordinates.py`, `qc_summarize_raw_extraction.py` | Paper QC | Generate continuous-value distributions, diagnostic coordinates and gate counts. |
+| `02_code/src/tools/plot_*overview.py` | Paper QC | Plot the generated statistics and gate counts. |
+| `02_code/src/tools/create_motion_channel_archives.py` | Optional release step | Package speech and song motion tables separately. |
 | `02_code/src/tools/plot_raw_smooth.py` | QC support | Produce raw-versus-smoothed diagnostic plots. |
 
 ## Superseded visualization scripts
@@ -77,6 +81,7 @@ decision set.
 | `02_code/src/experimental/run_batch1_parallel_remaining.py` | Superseded compatibility wrapper | Replaced by the maintained extraction CLI. |
 | `02_code/src/experimental/plot_action_units.py` | Visualization experiment | Exploratory AU plotting, not a canonical release view. |
 | `02_code/src/legacy/development_run_helpers/run_phase3_full_overwrite_workers5.ps1` | Historical run helper | Records a specific development-machine run, not a portable entry point. |
+| `02_code/src/legacy/development_run_helpers/monitor_full_extraction.ps1` | Historical monitor | Watches the three shard logs used by the July 2026 extraction. |
 
 ## Tests
 

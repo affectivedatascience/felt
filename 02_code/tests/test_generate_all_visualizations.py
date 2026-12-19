@@ -11,7 +11,10 @@ from tools.generate_all_felt_visualizations import (
     discover_csvs,
     missing_views,
 )
-from tools.generate_felt_visualization_set import _draw_mesh_overlay, organized_output_paths
+from tools.generate_felt_visualization_set import (
+    _draw_mesh_overlay,
+    organized_output_paths,
+)
 
 
 @pytest.mark.parametrize("sign", [-1, 1])

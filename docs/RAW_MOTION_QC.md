@@ -69,6 +69,13 @@ statistics: longer trials contribute more observations.
 
 ## Reproduce the reports
 
+For a full timed build or a single command to regenerate the post-correction
+reports, use [Generate quality control](../README.md#generate-quality-control).
+The checked-in [reference counts](REFERENCE_RAW_QC_COUNTS.csv) are the overall
+rows from the November 2026 full-corpus post-correction report
+(`qc/out_of_frame_verification/raw_extraction_qc_counts.csv`). Actor-level
+counts, per-file exceptions and diagnostics are included in generated reports.
+
 Run from `02_code/`. The frame-count step requires `ffprobe` on `PATH`.
 
 ```powershell

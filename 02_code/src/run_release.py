@@ -105,7 +105,9 @@ def main() -> None:
     logs = root / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     record = logs / ("raw_qc_timing.json" if args.raw_qc_only else "release_timing.json")
-    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=SRC, capture_output=True, text=True)
+    revision = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=SRC, capture_output=True, text=True, check=False
+    )
     timing = {
         "git_revision": revision.stdout.strip() or None,
         "platform": platform.platform(), "python": platform.python_version(),
@@ -120,7 +122,7 @@ def main() -> None:
         for command in commands:
             print(f"Running {shlex.join(command)}", flush=True)
             stage_start = time.perf_counter()
-            result = subprocess.run([sys.executable, *command], cwd=SRC, env=env)
+            result = subprocess.run([sys.executable, *command], cwd=SRC, env=env, check=False)
             timing["stages"].append({"command": command, "elapsed_seconds": time.perf_counter() - stage_start,
                                      "exit_code": result.returncode})
             record.write_text(json.dumps(timing, indent=2), encoding="utf-8")

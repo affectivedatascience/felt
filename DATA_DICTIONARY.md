@@ -1,8 +1,9 @@
 # FELT v2 data dictionary
 
 Each raw and smoothed FELT v2 CSV represents one full audiovisual RAVDESS
-trial, with one row per decoded source frame. The on-disk schema has 2,184
-columns. Column order is stable and is checked across all 2,452 files.
+trial, with one row per decoded source frame. Raw CSVs have 2,184 columns.
+Current smoothed CSVs have 2,183 columns, beginning with `frame`. Older
+smoothed archives used the raw column layout.
 
 ## File and row identity
 
@@ -12,7 +13,7 @@ modality, vocal channel, emotion, intensity, statement, repetition, and actor.
 
 | Column | Count | Meaning |
 | --- | ---: | --- |
-| `Unnamed: 0` | 1 | Saved zero-based pandas row index. It equals `frame` in accepted files. |
+| blank header (pandas reads `Unnamed: 0`) | 1 in raw | Saved zero-based pandas row index. It equals `frame` in accepted files. |
 | `frame` | 1 | Zero-based decoded source-frame number; contiguous with no gaps or duplicates. |
 | `approx_time` | 1 | Py-Feat display timestamp for the frame. Use `frame` and the video rate for precise alignment. |
 | `input` | 1 | Portable source identifier, `Actor_XX/filename.mp4`; not a bundled file path. |
@@ -23,7 +24,7 @@ source-video frame count for every trial.
 
 ## Py-Feat interoperability
 
-FELT CSV files retain the Py-Feat 2.0.3 `Detectorv2` tabular schema and can be
+Raw FELT CSV files retain the Py-Feat 2.0.3 `Detectorv2` tabular schema and can be
 loaded for measurement-based Py-Feat analyses. The `input` column contains a
 portable RAVDESS-relative identifier rather than an absolute path from the
 extraction machine. This makes the CSVs relocatable, but functions that reopen
@@ -32,8 +33,9 @@ local RAVDESS directory after loading.
 
 The raw FELT CSVs are compatible Detectorv2 tables with the documented missing
 output repair and portable source-reference normalization. The smoothed FELT
-CSVs retain that schema but contain FELT-derived filtered measurements; they
-are not unmodified Py-Feat detector output.
+CSVs contain FELT-derived filtered measurements. Read them with a named
+`frame` column (for example, `pandas.read_csv(path)`). Stage 3 moves the
+detector's frame number to the front and omits the matching saved index.
 
 ## Face detection and 2D geometry
 
