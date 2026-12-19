@@ -211,12 +211,14 @@ def _draw_mesh_overlay(
 
         if pose is not None and np.isfinite(pose).all():
             pitch, roll, yaw = pose
+            # Positive Detectorv2 roll tilts to the subject's right. In a
+            # frontal image this lifts the red x-axis as it extends right.
+            roll = -roll
             yaw = -yaw
             center_x = x + box_width / 2.0
             center_y = y + box_height / 2.0
             size = min(box_width, box_height) / 2.0
 
-            # Match Py-Feat's draw_facepose projection and axis colors.
             x_axis = (
                 center_x + size * np.cos(yaw) * np.cos(roll),
                 center_y
@@ -549,6 +551,11 @@ def write_3d_html(
 def organized_output_paths(input_csv: Path, output_dir: Path) -> dict[str, Path]:
     """Return the seven default output paths for one input CSV."""
     csv_stem = input_csv.stem
+    codes = csv_stem.split("-")
+    if len(codes) != 7 or codes[1] not in ("01", "02"):
+        raise ValueError(f"Invalid RAVDESS filename: {input_csv.name}")
+    channel = {"01": "speech", "02": "song"}[codes[1]]
+    output_dir = output_dir / channel
     actor_name = actor_name_from_csv(input_csv)
     return {
         "au_region_heatmap": (
@@ -574,17 +581,17 @@ def organized_output_paths(input_csv: Path, output_dir: Path) -> dict[str, Path]
         ),
         "landmark_only_contours": (
             output_dir
-            / "landmark_only"
-            / "mesh_overlay_contours"
+            / "Landmark_only"
+            / "mesh_only_contours"
             / actor_name
-            / f"mesh_overlay_contours_{csv_stem}.mp4"
+            / f"mesh_only_contours_{csv_stem}.mp4"
         ),
         "landmark_only_tessellation": (
             output_dir
-            / "landmark_only"
-            / "mesh_overlay_tessellation"
+            / "Landmark_only"
+            / "mesh_only_tessellation"
             / actor_name
-            / f"mesh_overlay_tessellation_{csv_stem}.mp4"
+            / f"mesh_only_tessellation_{csv_stem}.mp4"
         ),
         "landmark_overlay_contours": (
             output_dir

@@ -3,7 +3,7 @@ param(
     [int]$IntervalSeconds = 300
 )
 
-$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
+$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")).Path
 $outputRoot = Join-Path $projectRoot "01_data\02_output"
 $rawRoot = Join-Path $outputRoot "01_raw_motion"
 $logRoot = Join-Path $outputRoot "logs"

@@ -6,7 +6,7 @@ Run from `02_code/`:
 
 ```powershell
 uv sync --frozen
-uv run python -m pytest -q -p no:cacheprovider
+uv run python -m pytest -q -p no:cacheprovider -o pythonpath=src
 ```
 
 Use a Python version accepted by `pyproject.toml` (3.11–3.13). `--frozen`

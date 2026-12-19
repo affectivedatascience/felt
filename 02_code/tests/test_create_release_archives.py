@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import zipfile
 from argparse import Namespace
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -111,6 +112,7 @@ def test_validate_qc_evidence_requires_all_release_gates(tmp_path: Path) -> None
                 "files_with_missing_values": 0,
                 "total_missing_cells": 0,
                 "infinite_numeric_cells": 0,
+                "csv_decoded_frame_count_matches": 2452,
                 "csv_decoded_frame_count_mismatches": 0,
                 "invalid_frame_values": 0,
                 "non_monotonic_frame_steps": 0,
@@ -150,3 +152,21 @@ def test_validate_qc_evidence_requires_all_release_gates(tmp_path: Path) -> None
     )
 
     assert evidence["video_qc_summary"] == str(video_path.resolve())
+
+
+def test_streamed_members_honor_requested_compression_level(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    make_sample_files(source)
+    for path in source.rglob("*.csv"):
+        path.write_bytes(b"frame,value\n0,123456789\n" * 5000)
+    spec = sample_spec(source)
+    files = collect_files(spec)
+    uncompressed = create_archive(
+        replace(spec, archive_name="level0.zip", compresslevel=0),
+        files, tmp_path / "out", overwrite=False,
+    )
+    compressed = create_archive(
+        replace(spec, archive_name="level9.zip", compresslevel=9),
+        files, tmp_path / "out", overwrite=False,
+    )
+    assert compressed.stat().st_size < uncompressed.stat().st_size / 10

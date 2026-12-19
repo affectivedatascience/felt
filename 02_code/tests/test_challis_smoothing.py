@@ -374,7 +374,10 @@ class EndToEndSmoothingTests(unittest.TestCase):
             output_path = root / "smooth" / "speech" / "Actor_01" / input_path.name
             checkpoint_path = root / "qc" / "checkpoint.json"
             input_path.parent.mkdir(parents=True)
-            pd.DataFrame(data).to_csv(input_path, index=False)
+            raw = pd.DataFrame(data)
+            raw["frame"] = raw.pop("frame")
+            raw.to_csv(input_path, index=True)
+            original_bytes = input_path.read_bytes()
 
             config = module.SmoothingConfig(
                 master_digest="test",
@@ -398,6 +401,9 @@ class EndToEndSmoothingTests(unittest.TestCase):
             )
             self.assertEqual(result.status, "processed", result.error)
             output = pd.read_csv(output_path)
+            self.assertEqual(input_path.read_bytes(), original_bytes)
+            self.assertEqual(output.columns.tolist(), ["frame", *raw.columns[:-1]])
+            np.testing.assert_array_equal(output["frame"], raw["frame"])
             checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
 
         self.assertTrue((output.loc[:, bounded_columns] >= 0.0).all().all())

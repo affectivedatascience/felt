@@ -179,6 +179,7 @@ def validate_qc_evidence(args: argparse.Namespace) -> dict[str, str]:
         "files_with_missing_values": 0,
         "total_missing_cells": 0,
         "infinite_numeric_cells": 0,
+        "csv_decoded_frame_count_matches": 2452,
         "csv_decoded_frame_count_mismatches": 0,
         "invalid_frame_values": 0,
         "non_monotonic_frame_steps": 0,
@@ -276,6 +277,7 @@ def create_archive(
         with zipfile.ZipFile(**kwargs) as archive:
             for index, source_path in enumerate(files, start=1):
                 info = _zip_info(member_name(spec, source_path), spec.compression)
+                info._compresslevel = spec.compresslevel
                 with source_path.open("rb") as source, archive.open(info, "w") as target:
                     shutil.copyfileobj(source, target, length=1024 * 1024)
                 if index == 1 or index % 500 == 0 or index == len(files):

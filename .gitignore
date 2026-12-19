@@ -23,3 +23,6 @@ __pycache__/
 
 # Logs
 *.log
+
+# Local scratch files and caches
+/.tmp/

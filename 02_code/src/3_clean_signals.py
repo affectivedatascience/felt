@@ -61,7 +61,7 @@ from utils.felt_paths import (  # noqa: E402
 DEFAULT_MASTER_PATH = CODE_ROOT.parents[1] / "config" / "master_cutoffs_v2.json"
 DEFAULT_QC_ROOT = OUTPUT_DIR / "qc" / "challis_smoothing"
 DEFAULT_LOG_FILE = LOG_DIR / "3_clean_signals.log"
-SMOOTHING_CHECKPOINT_SCHEMA_VERSION = 2
+SMOOTHING_CHECKPOINT_SCHEMA_VERSION = 3
 
 CLIPPING_FIELDS = (
     "relative_path",
@@ -401,6 +401,12 @@ def smooth_one_file(task: SmoothTask) -> SmoothResult:
             column for columns in GEOMETRIC_COLUMN_GROUPS.values() for column in columns
         ] + list(_requested_independent_columns(task.config))
         validate_input_dataframe(dataframe, required_columns)
+        # Detectorv2 saves a second copy of frame as an unnamed pandas index.
+        if "Unnamed: 0" in dataframe:
+            if not np.array_equal(dataframe["Unnamed: 0"], dataframe["frame"]):
+                raise ValueError("Saved row index and frame disagree.")
+            del dataframe["Unnamed: 0"]
+        dataframe.insert(0, "frame", dataframe.pop("frame"))
 
         raw_groups: dict[str, np.ndarray] = {
             group: dataframe.loc[:, columns].to_numpy(dtype=float, copy=True)

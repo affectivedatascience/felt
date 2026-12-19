@@ -72,6 +72,7 @@ def test_organized_au_to_mesh_path_matches_other_products(tmp_path: Path) -> Non
     assert output["au_to_mesh"] == (
         tmp_path
         / "output"
+        / "song"
         / "AU_animation"
         / "au_to_mesh"
         / "Actor_01"

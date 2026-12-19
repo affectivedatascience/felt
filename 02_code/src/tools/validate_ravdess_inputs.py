@@ -13,7 +13,7 @@ CODE_ROOT = Path(__file__).resolve().parents[1]
 if str(CODE_ROOT) not in sys.path:
     sys.path.insert(0, str(CODE_ROOT))
 
-from utils.felt_paths import (  # noqa: E402
+from utils.felt_paths import (
     FULL_AV_MODALITY,
     INPUT_DIR,
     OUTPUT_DIR,
@@ -129,19 +129,19 @@ def audit_inputs(input_root: Path) -> tuple[list[dict[str, object]], dict[str, o
     return rows, summary
 
 
-def main() -> None:
-    args = parse_args()
-    input_root = args.input_root.resolve()
+def validate_inputs(input_root: Path, summary_path: Path, manifest_path: Path) -> None:
+    """Audit inputs, write QC reports, and fail if the inventory is invalid."""
+    input_root = input_root.resolve()
     if not input_root.is_dir():
         raise FileNotFoundError(f"RAVDESS input root not found: {input_root}")
     rows, summary = audit_inputs(input_root)
-    manifest_path = args.manifest.resolve()
+    manifest_path = manifest_path.resolve()
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     with manifest_path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=MANIFEST_FIELDS)
         writer.writeheader()
         writer.writerows(rows)
-    summary_path = args.summary.resolve()
+    summary_path = summary_path.resolve()
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n",
@@ -151,6 +151,11 @@ def main() -> None:
     print(f"Manifest: {manifest_path}")
     if not summary["passed"]:
         raise SystemExit(1)
+
+
+def main() -> None:
+    args = parse_args()
+    validate_inputs(args.input_root, args.summary, args.manifest)
 
 
 if __name__ == "__main__":
