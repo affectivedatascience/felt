@@ -56,7 +56,9 @@ The historical raw audit found out-of-frame landmark or mesh x/y coordinates in 
 | CPU and RAM | AMD Ryzen 7 9700X, 8 cores / 16 threads, 31.16 GiB of OS-visible physical memory |
 | GPU | NVIDIA GeForce RTX 5070 Ti, 16,303 MiB reported VRAM, driver 617.42 |
 | Runtime | Python 3.11.15, uv 0.13.7, Py-Feat 2.0.3, PyTorch 2.13.0+cu130, CUDA 13.0, TorchCodec 0.14.0+cu130, shared FFmpeg 8.0.1 |
-| Execution | 1 extraction worker, batch size 1, 0 Py-Feat loader workers, 12 smoothing workers, 2 rendering workers, 16 video-QC workers |
+| Execution | 1 extraction worker, batch size 1, 0 Py-Feat loader workers, 12 smoothing workers, 8 rendering workers, 16 video-QC workers |
+
+The timed runner uses eight concurrent visualization trials. Set `--render-workers N` to change the render pool size on another machine.
 
 The runner writes per-command elapsed seconds, the Git revision, and the full elapsed time to `logs/release_timing.json`. Timing starts before input validation and ends after archive verification. Dependency installation and the initial RAVDESS download are separate.
 

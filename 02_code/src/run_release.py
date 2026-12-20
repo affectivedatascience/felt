@@ -20,7 +20,7 @@ from utils.ffmpeg_runtime import resolve_ffmpeg_bin
 SRC = Path(__file__).resolve().parent
 
 
-def release_commands(root: Path, raw_qc_only: bool, device: str) -> list[list[str]]:
+def release_commands(root: Path, raw_qc_only: bool, device: str, render_workers: int = 8) -> list[list[str]]:
     qc = root / "qc"
     pre = qc / "pyfeat_v2_pre_correction"
     report = qc / "raw_motion_report"
@@ -60,7 +60,7 @@ def release_commands(root: Path, raw_qc_only: bool, device: str) -> list[list[st
         commands += [
             ["3_clean_signals.py", "--workers", "12"],
             ["4_generate_visualizations.py", "--dry-run"],
-            ["4_generate_visualizations.py", "--workers", "2"],
+            ["4_generate_visualizations.py", "--workers", str(render_workers)],
             ["tools/qc_visualization_outputs.py", "--workers", "16"],
             ["5_package_release.py", "--dry-run"],
             ["5_package_release.py"],
@@ -75,12 +75,15 @@ def main() -> None:
     parser.add_argument("--input-root", type=Path, default=INPUT_DIR)
     parser.add_argument("--ffmpeg-bin", type=Path, help="Compatible FFmpeg and ffprobe directory.")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+    parser.add_argument("--render-workers", type=int, default=8, help="Concurrent visualization trials.")
     parser.add_argument("--plan", action="store_true", help="Print commands and exit before writing.")
     parser.add_argument("--raw-qc-only", action="store_true", help="Audit existing corrected raw CSVs.")
     args = parser.parse_args()
     root = args.output_root.resolve()
     inputs = args.input_root.resolve()
-    commands = release_commands(root, args.raw_qc_only, args.device)
+    if args.render_workers < 1:
+        parser.error("--render-workers must be positive")
+    commands = release_commands(root, args.raw_qc_only, args.device, args.render_workers)
     print(f"Inputs: {inputs}\nOutputs: {root}", flush=True)
     for command in commands:
         print(shlex.join(["python", *command]), flush=True)
