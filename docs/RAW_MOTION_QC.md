@@ -44,6 +44,11 @@ Non-gating diagnostics are also counted overall and by actor:
 - Out-of-frame 68-point landmarks and face-mesh x/y coordinates (cells, frames,
   and files, separately for each family).
 
+In decoded mode, a `video_frame_count_disagreement` row indicates that the
+CSV matched the decoded stream and its frame sequence passed, but the
+container's reported frame count differed. That row passes the release gate.
+A `frame_count_mismatch`, frame-index error or unreadable stream fails it.
+
 The coordinate check uses each row's `FrameWidth` and `FrameHeight`: x is
 flagged below zero or above width, and y below zero or above height. Exact
 boundary values are included. Mesh z is excluded because it is not a pixel

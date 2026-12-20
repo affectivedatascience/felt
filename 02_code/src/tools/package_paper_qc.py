@@ -15,7 +15,7 @@ def package(root: Path) -> Path:
     timing = json.loads((root / "logs/release_timing.json").read_text(encoding="utf-8"))
     if timing.get("completed") is not True:
         raise ValueError("A completed release timing record is required.")
-    for stage in timing["stages"]:
+    for stage in [*timing["stages"], *timing.get("prior_failed_attempts", [])]:
         stage["command"] = [
             str(Path(arg).relative_to(root).as_posix()) if Path(arg).is_relative_to(root) else arg
             for arg in stage["command"]
