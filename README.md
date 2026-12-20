@@ -50,6 +50,8 @@ The historical raw audit found out-of-frame landmark or mesh x/y coordinates in 
 
 ## Machine configuration and runtime
 
+The full run started on December 19, 2026 and used **36,608.545 seconds of active runtime**, including the repeated frame audit and the stopped two-worker render. The final videos were regenerated with eight workers. The per-stage record also reports the interruption and calendar elapsed time. [Per-stage timings and QC](docs/RELEASE_RUN_20261219.md)
+
 | Component | December 2026 workstation |
 | --- | --- |
 | OS | Windows 11 Home 26H2, build 26300.10251 |
