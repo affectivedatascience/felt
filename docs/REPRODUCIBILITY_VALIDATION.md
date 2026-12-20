@@ -1,6 +1,25 @@
 # FELT v2 reproducibility validation
 
-This record summarizes the acceptance work completed on 2026-09-06. Generated
+## December 2026 raw-corpus reproduction
+
+On December 19, a fresh CUDA extraction from the restored MP4s wrote all
+2,452 CSVs in 7,963.751 seconds with batch size one and one file-level worker.
+The frame audit matched 299,854 rows to the decoded videos. Container metadata
+overcounted by one frame in 832 trials. The first audit command returned a
+failure for those diagnostics. The corrected command repeated the full decode
+and passed with the same counts.
+
+Before repair, 2,451 raw CSVs matched the existing corrected corpus
+byte-for-byte. The only difference was `song/Actor_10/01-02-05-01-01-01-10.csv`.
+Frame 36 had 2,177 blanks and a zero FaceScore. The correction audit recorded
+2,177 blanks before the repair, zero afterwards, and the replacement of one
+nonblank sentinel. SHA-256 comparison of corresponding CSVs after repair
+matched **2,452 of 2,452 files**. The extraction revision was `c9d75c1` and
+the resumed frame audit used `506f3fa`.
+
+## September 2026 validation
+
+The following checks were completed on 2026-09-06. Generated
 smoke artifacts remain outside Git under
 `01_data/reproducibility_smoke/end_to_end/`.
 

@@ -44,6 +44,9 @@ def package(root: Path) -> Path:
         qc / "missing_value_correction_audit.csv", qc / "visualization_outputs_summary.json",
         release / "release_manifest.json", release / "SHA256SUMS.txt",
     ]
+    for name in ("reference_comparison_raw.json", "reference_comparison_smooth.json"):
+        if (qc / name).is_file():
+            paths.append(qc / name)
     destination = release / "paper_qc.zip"
     with tempfile.TemporaryDirectory(dir=release) as staging:
         temp = Path(staging) / destination.name
