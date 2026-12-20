@@ -60,6 +60,8 @@ The historical raw audit found out-of-frame landmark or mesh x/y coordinates in 
 
 The runner writes per-command elapsed seconds, the Git revision, and the full elapsed time to `logs/release_timing.json`. Timing starts before input validation and ends after archive verification. Dependency installation and the initial RAVDESS download are separate.
 
+The December 19 full-corpus **extraction** took **7,963.751 s** (2 h 12 min 43.751 s) for all 2,452 trials with one CUDA worker. All 299,854 CSV rows matched the decoded source lengths. In 832 MP4s the container metadata reported one extra frame. The decoded-frame audit records these as diagnostics.
+
 Two earlier timings provide context. The July 2026 extraction logs span **1 h 45 min 58.166 s** across three concurrent shards (2,445 CSVs written and 7 reused). The August smoothing manifest recorded **95.783037 s** for 2,452 files with 12 workers, including filtering and QC aggregation. Each measurement covers its own stage.
 
 On the December workstation, the seven-view renderer took **34.506 s** for the 98-frame speech trial `01-01-01-01-01-01-01` with one render worker while the full extraction was active. All seven files passed independent decoded-frame and stream checks.

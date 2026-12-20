@@ -419,7 +419,12 @@ def main() -> int:
     for status, count in sorted(status_counts.items()):
         print(f"  {status}: {count}")
 
-    return 1 if any(row["status"] != "ok" for row in rows) else 0
+    accepted = {"ok"}
+    if args.count_mode == "decoded":
+        # The CSV matches the decoded stream; keep the metadata discrepancy
+        # in the report for the paper's diagnostic counts.
+        accepted.add("video_frame_count_disagreement")
+    return 0 if rows and all(row["status"] in accepted for row in rows) else 1
 
 
 if __name__ == "__main__":
