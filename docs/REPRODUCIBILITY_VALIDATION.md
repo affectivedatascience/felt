@@ -17,6 +17,14 @@ nonblank sentinel. SHA-256 comparison of corresponding CSVs after repair
 matched **2,452 of 2,452 files**. The extraction revision was `c9d75c1` and
 the resumed frame audit used `506f3fa`.
 
+All 36 overall gate and diagnostic rows in the fresh raw QC summary matched
+the [reference table](REFERENCE_RAW_QC_COUNTS.csv). The failures table
+contained only its header. Smoothing wrote 2,452 CSVs with zero checkpoint
+reuses and zero error rows. The command took 83.670 seconds, including launch
+and preflight. Its internal timer recorded 81.430 seconds for filtering and
+QC aggregation. A total of 445,802 AU or blendshape values were clipped across
+71 columns, matching the earlier smoothing manifest.
+
 ## September 2026 validation
 
 The following checks were completed on 2026-09-06. Generated
