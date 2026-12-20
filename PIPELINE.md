@@ -104,7 +104,7 @@ Expected: 2,452 smoothed CSVs and no rows in `smoothing_errors.csv`.
 ## 7. Generate and validate videos
 
 ```powershell
-uv run python src/4_generate_visualizations.py --dry-run --list-pending
+uv run python src/4_generate_visualizations.py --dry-run --list-pending --workers 8
 uv run python src/4_generate_visualizations.py --workers 8
 uv run python src/4_generate_visualizations.py --dry-run
 uv run python src/tools/qc_visualization_outputs.py --workers 16

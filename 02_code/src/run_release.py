@@ -59,7 +59,7 @@ def release_commands(root: Path, raw_qc_only: bool, device: str, render_workers:
     if not raw_qc_only:
         commands += [
             ["3_clean_signals.py", "--workers", "12"],
-            ["4_generate_visualizations.py", "--dry-run"],
+            ["4_generate_visualizations.py", "--dry-run", "--workers", str(render_workers)],
             ["4_generate_visualizations.py", "--workers", str(render_workers)],
             ["tools/qc_visualization_outputs.py", "--workers", "16"],
             ["5_package_release.py", "--dry-run"],
