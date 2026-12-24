@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -96,6 +97,35 @@ ACTOR_WITHOUT_SONG = 18
 def actor_name(actor_id: int) -> str:
     """Return the standard RAVDESS actor folder name."""
     return f"Actor_{actor_id:02}"
+
+
+def actor_input_dir(input_root: Path, actor_id: int) -> Path:
+    """Read either the archive layout or the original numeric actor layout."""
+    canonical = input_root / actor_name(actor_id)
+    numeric = input_root / f"{actor_id:02}"
+    if numeric.is_dir():
+        if canonical.is_dir():
+            raise ValueError(f"Ambiguous actor directories: {canonical} and {numeric}")
+        return numeric
+    return canonical
+
+
+def is_portable_source_reference(reference: Path) -> bool:
+    """The CSV contract always uses Actor_XX/video.mp4, independent of storage."""
+    return (
+        not reference.is_absolute()
+        and len(reference.parts) == 2
+        and re.fullmatch(r"Actor_[0-9]{2}", reference.parent.name) is not None
+        and reference.suffix.lower() == ".mp4"
+    )
+
+
+def resolve_source_reference(input_root: Path, reference: Path) -> Path:
+    """Map a canonical CSV reference to the actual file, preserving legacy paths."""
+    if is_portable_source_reference(reference):
+        actor_id = int(reference.parent.name[-2:])
+        return actor_input_dir(input_root, actor_id) / reference.name
+    return input_root / reference
 
 
 # =============================================================================

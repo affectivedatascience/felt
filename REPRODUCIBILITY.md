@@ -19,13 +19,18 @@ Completed acceptance evidence is summarized in
 `02_code/pyproject.toml` and `02_code/uv.lock` define the Python environment.
 The principal versions are:
 
-- Python 3.11–3.13;
+- Python 3.11–3.13 in project metadata, with 3.11 or 3.12 recommended for binary wheel availability;
 - Py-Feat 2.0.3;
 - PyTorch 2.13.0;
 - TorchVision 0.28.0;
 - TorchCodec 0.14.0;
 - NumPy below 2; and
 - SciPy below 1.12.
+
+The [Apple Silicon guide](docs/MACOS.md) covers the native PyPI wheel set,
+CPU and Metal tracking, and subset verification. The CUDA 13.0 index remains
+in use on Windows. Pilot outputs carry their exact trial selection and are
+packaged separately from full releases.
 
 FFmpeg is an external runtime dependency. Record its full `ffmpeg -version`
 and `ffprobe -version` output for a release run, together with the operating

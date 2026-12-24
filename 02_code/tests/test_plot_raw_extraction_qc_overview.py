@@ -9,7 +9,7 @@ SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from tools.plot_raw_extraction_qc_overview import (
+from tools.plot_raw_extraction_qc_overview import (  # noqa: E402
     actor_file_diagnostics,
     create_figure,
     gate_status_counts,
@@ -63,4 +63,15 @@ def test_create_figure_has_three_panels() -> None:
     figure = create_figure(validate_counts(counts_frame()))
 
     assert len(figure.axes) == 3
+    figure.clear()
+
+
+def test_small_subset_labels_stay_inside_diagnostic_panel() -> None:
+    frame = counts_frame()
+    frame["count"] = 0
+    figure = create_figure(validate_counts(frame))
+    figure.canvas.draw()
+    panel = figure.axes[1]
+
+    assert all(label.get_window_extent().x1 <= panel.bbox.x1 for label in panel.texts)
     figure.clear()

@@ -8,6 +8,11 @@ pre-correction QC. An already repaired CSV cannot supply that evidence.
 On Windows set `FFMPEG_DIR` to the compatible shared build and put the same
 directory first on `PATH` for the standalone frame checks.
 
+On Apple Silicon, start with the [macOS setup and pilot](docs/MACOS.md).
+Use `--input-root` on the runner or export `FELT_INPUT_DIR` before the
+manual stages to read existing numeric actor directories. Skip archive
+preparation when using existing MP4s.
+
 ## 1. Install and test
 
 ```powershell
@@ -37,7 +42,8 @@ uv run python src/1_extract_raw_tracking.py `
 ```
 
 Use `--ffmpeg-bin` to choose an explicit installation. Use `--device cpu`
-on a CPU-only system.
+with `--workers N` for parallel CPU tracking. Apple Silicon also supports
+`--device mps --workers 1`.
 
 ## 4. Run pre-correction QC
 

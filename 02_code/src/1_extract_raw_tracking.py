@@ -2,7 +2,7 @@
 Run Py-Feat facial tracking on RAVDESS audiovisual videos.
 
 This script generates the raw FELT facial-tracking CSV files from the RAVDESS
-full-audiovisual speech and song videos. It iterates over actor folders, selects
+full-audiovisual speech and song videos. It reads Actor_XX or XX folders, selects
 valid full-AV speech/song files using the RAVDESS filename convention, runs
 Py-Feat on each selected video, and writes one raw tracking CSV per source file.
 
@@ -63,7 +63,6 @@ from __future__ import annotations
 import argparse
 import csv
 import logging
-import os
 import sys
 import time
 import warnings
@@ -101,14 +100,12 @@ warnings.filterwarnings(
     category=UserWarning,
 )
 
-# Py-Feat device. Use "cuda" on a CUDA-enabled GPU; otherwise use "cpu".
-DEVICE = "cuda"
-
 from utils.felt_paths import (  # noqa: E402
     INPUT_DIR,
     LOG_DIR,
     PROJECT_ROOT,
     RAW_MOTION_DIR,
+    actor_input_dir,
     actor_name,
     configure_logging,
     parse_ravdess_stem,
@@ -117,7 +114,13 @@ from utils.felt_paths import (  # noqa: E402
 )
 from utils.ffmpeg_runtime import (  # noqa: E402
     configure_ffmpeg_dlls,
-    resolve_ffmpeg_bin,
+    prepare_ffmpeg_cli,
+)
+from utils.tracking_runtime import (  # noqa: E402
+    DEFAULT_DEVICE,
+    DEVICES,
+    check_mps_available,
+    configure_compute_environment,
 )
 
 # =============================================================================
@@ -216,28 +219,28 @@ class TaskFilters:
 # =============================================================================
 
 
-def configure_compute_environment(device: str) -> None:
-    """Configure native-library threading before importing Py-Feat.
-
-    CPU runs use one thread per native library because extraction already uses
-    file-level multiprocessing. CUDA runs retain the user's native defaults.
-    """
-    if device == "cpu":
-        os.environ["OMP_NUM_THREADS"] = "1"
-        os.environ["MKL_NUM_THREADS"] = "1"
-        os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
-        os.environ["NUMEXPR_NUM_THREADS"] = "1"
-
-
-def create_detector(device: str = DEVICE) -> Any:
+def create_detector(device: str = DEFAULT_DEVICE) -> Any:
     """Create the Py-Feat detector used for FELT tracking."""
     configure_compute_environment(device)
 
     from feat import Detectorv2
 
+    if device in ("cpu", "mps"):
+        import torch
+
+        if device == "mps":
+            check_mps_available(torch)
+        torch.set_num_threads(1)
+
     logging.info("Loading Py-Feat Detectorv2 on %s.", device)
 
-    detector = Detectorv2(
+    detector_type = Detectorv2
+    if device == "mps":
+        from utils.mps_detector import MPSDetector
+
+        detector_type = MPSDetector
+
+    detector = detector_type(
         identity_model=IDENTITY_MODEL,
         device=device,
     )
@@ -299,7 +302,7 @@ def build_tasks(
 
     for actor_id in range(filters.start_actor, filters.end_actor + 1):
         current_actor_name = actor_name(actor_id)
-        actor_video_dir = input_dir / current_actor_name
+        actor_video_dir = actor_input_dir(input_dir, actor_id)
 
         if not actor_video_dir.exists():
             logging.warning(
@@ -311,6 +314,8 @@ def build_tasks(
             try:
                 code = parse_ravdess_stem(video_path)
 
+                if code.actor != actor_id:
+                    raise ValueError(f"Expected actor {actor_id:02}")
                 if not should_process_full_av_speech_song(code):
                     logging.debug("Skipping non-target file: %s", video_path)
                     continue
@@ -330,7 +335,6 @@ def build_tasks(
                 continue
 
             actor_csv_dir = raw_motion_dir / channel_folder / current_actor_name
-            actor_csv_dir.mkdir(parents=True, exist_ok=True)
 
             csv_path = actor_csv_dir / f"{video_path.stem}.csv"
             tasks.append(DetectionTask(video_path=video_path, csv_path=csv_path))
@@ -352,7 +356,10 @@ def build_tasks(
 def canonical_source_reference(video_path: Path) -> str:
     """Return a machine-independent RAVDESS source reference."""
     video_path = Path(video_path)
-    return Path(video_path.parent.name, video_path.name).as_posix()
+    folder = video_path.parent.name
+    if folder.isdecimal():
+        folder = actor_name(int(folder))
+    return Path(folder, video_path.name).as_posix()
 
 
 def save_prediction_csv(feat_prediction, csv_path: Path, video_path: Path) -> None:
@@ -366,7 +373,13 @@ def save_prediction_csv(feat_prediction, csv_path: Path, video_path: Path) -> No
 
     # Preserve the previous script's default pandas behavior.
     # This writes the DataFrame index unless Py-Feat suppresses it internally.
-    feat_prediction.to_csv(csv_path)
+    # An interrupted write must never be mistaken for a resumable result.
+    pending = csv_path.with_suffix(".csv.part")
+    try:
+        feat_prediction.to_csv(pending)
+        pending.replace(csv_path)
+    finally:
+        pending.unlink(missing_ok=True)
 
     logging.info("Output saved to %s", csv_path)
     print(f"Output saved to: {csv_path}")
@@ -544,7 +557,7 @@ def parse_args() -> argparse.Namespace:
         "--input-root",
         type=Path,
         default=RAVDESS_INPUT_DIR,
-        help="Directory containing Actor_XX RAVDESS input folders.",
+        help="Directory containing Actor_XX or XX RAVDESS input folders.",
     )
     parser.add_argument(
         "--raw-output-root",
@@ -554,16 +567,16 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--device",
-        choices=("cpu", "cuda"),
-        default=DEVICE,
-        help="Py-Feat inference device (default: cuda).",
+        choices=DEVICES,
+        default=DEFAULT_DEVICE,
+        help="Py-Feat inference device (default: %(default)s).",
     )
     parser.add_argument(
         "--ffmpeg-bin",
         type=Path,
         help=(
             "Directory containing a shared FFmpeg 4-8 build. Also resolved "
-            "from FFMPEG_DIR, PATH, or Scoop ffmpeg-shared."
+            "from FFMPEG_DIR, PATH, Homebrew or Scoop ffmpeg-shared."
         ),
     )
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
@@ -684,6 +697,11 @@ def main() -> int:
     else:
         args.log_file = args.log_file.resolve()
 
+    if any(path.is_relative_to(args.input_root)
+           for path in (args.raw_output_root, args.log_file, args.report)):
+        print("Choose output, log and report paths outside the input directory.", file=sys.stderr)
+        return 2
+    ffmpeg_bin = None if args.dry_run else prepare_ffmpeg_cli(args.ffmpeg_bin)
     configure_logging(args.log_file)
 
     print(f"Writing log to: {args.log_file}")
@@ -734,11 +752,11 @@ def main() -> int:
         print(f"Task report: {args.report}")
         return 0
 
-    ffmpeg_bin = resolve_ffmpeg_bin(args.ffmpeg_bin)
+    configure_compute_environment(args.device)
     ffmpeg_bin_value = str(ffmpeg_bin) if ffmpeg_bin is not None else None
     logging.info("FFmpeg shared bin: %s", ffmpeg_bin or "not resolved")
     if ffmpeg_bin is not None:
-        print(f"FFmpeg DLLs: {ffmpeg_bin}")
+        print(f"FFmpeg bin: {ffmpeg_bin}")
 
     logging.info("Starting detection loop for %d task(s).", len(tasks))
     print(f"Starting detection loop for {len(tasks)} task(s).")

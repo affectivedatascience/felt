@@ -4,16 +4,31 @@ Shared video-rendering helpers for FELT visualization scripts.
 
 from __future__ import annotations
 
-import io
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
 import imageio.v2 as imageio
 import matplotlib
+import numpy as np
 
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+
+
+def open_video_writer(output_path: Path, fps: float, codec: str = "libx264"):
+    """Use one encoder thread per stream on macOS during parallel rendering."""
+    # Each process can write two overlays while simultaneously decoding a
+    # source video. FFmpeg otherwise starts a full CPU pool for every stream.
+    return imageio.get_writer(
+        output_path,
+        fps=fps,
+        codec=codec,
+        format="FFMPEG",
+        macro_block_size=None,
+        output_params=["-threads", "1", "-filter_threads", "1"] if sys.platform == "darwin" else [],
+    )
 
 
 def write_figures_to_video(
@@ -43,32 +58,19 @@ def write_figures_to_video(
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    writer = imageio.get_writer(
-        output_path,
-        fps=fps,
-        codec=codec,
-        format="FFMPEG",
-        macro_block_size=None,
-    )
-
+    writer = open_video_writer(output_path, fps, codec)
     try:
         for fig in figures:
-            buf = io.BytesIO()
-
             try:
                 if set_size is not None:
                     width_px, height_px = set_size
                     fig.set_size_inches(width_px / dpi, height_px / dpi)
-
-                fig.savefig(buf, format="png", dpi=dpi)
-                buf.seek(0)
-
-                image = imageio.imread(buf)
-                writer.append_data(image)
-
+                # Agg exposes the rendered RGBA pixels directly. Avoid a PNG
+                # encode/decode round trip on every frame in all three plots.
+                fig.set_dpi(dpi)
+                fig.canvas.draw()
+                writer.append_data(np.asarray(fig.canvas.buffer_rgba()))
             finally:
-                buf.close()
                 plt.close(fig)
-
     finally:
         writer.close()

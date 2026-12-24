@@ -33,6 +33,7 @@ from tools.generate_felt_visualization_set import (  # noqa: E402
 from utils.felt_paths import SMOOTHED_MOTION_DIR, SMOOTHED_VIDEO_DIR  # noqa: E402
 from utils.ffmpeg_runtime import (  # noqa: E402
     configure_ffmpeg_dlls,
+    prepare_ffmpeg_cli,
     resolve_ffmpeg_bin,
     resolve_ffprobe,
 )
@@ -121,7 +122,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--ffmpeg-bin",
         type=Path,
-        help="Directory containing FFmpeg shared DLLs and ffprobe.",
+        help="Directory containing a shared FFmpeg 4-8 build and ffprobe.",
     )
     parser.add_argument(
         "--manifest",
@@ -318,7 +319,7 @@ def main() -> None:
 
     tasks: list[RenderTask] = []
     skipped: list[RenderResult] = []
-    ffmpeg_bin = resolve_ffmpeg_bin(args.ffmpeg_bin)
+    ffmpeg_bin = (resolve_ffmpeg_bin if args.dry_run else prepare_ffmpeg_cli)(args.ffmpeg_bin)
     ffprobe = resolve_ffprobe(ffmpeg_bin)
     for input_csv in csv_paths:
         views = missing_views(input_csv, output_dir, args.overwrite)
@@ -345,7 +346,7 @@ def main() -> None:
     print(f"Workers:    {args.workers}")
     print(f"Output:     {output_dir}")
     if ffmpeg_bin is not None:
-        print(f"FFmpeg DLLs: {ffmpeg_bin}")
+        print(f"FFmpeg bin: {ffmpeg_bin}")
 
     if args.dry_run:
         if args.list_pending:

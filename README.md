@@ -6,6 +6,10 @@ For the paper, start with the [processing methods](docs/DATASET_PROCESSING_WRITE
 
 ## Reproduce the dataset
 
+**Apple Silicon** users can follow the [macOS setup and four-trial pilot](docs/MACOS.md).
+Use native Python 3.12 and Homebrew `ffmpeg@8`. Existing RAVDESS originals
+in numeric actor directories can be read in place with `--input-root`.
+
 Run these commands from the repository root. Install `uv`, Git, and FFmpeg with `ffprobe`. On Windows, TorchCodec needs the DLLs from a **shared FFmpeg 4–8** installation. Set `FFMPEG_DIR` to the directory containing the matching `ffmpeg.exe`, `ffprobe.exe`, and `avcodec-*.dll`, or supply that directory with `--ffmpeg-bin`. The lockfile selects Py-Feat 2.0.3, PyTorch 2.13, TorchVision 0.28 and TorchCodec 0.14. [Environment troubleshooting](TROUBLESHOOTING.md)
 
 ```powershell
@@ -19,7 +23,7 @@ For a new checkout, download and prepare the input videos once. The helper fetch
 uv run --project 02_code --frozen python 02_code/src/tools/prepare_ravdess_inputs.py
 ```
 
-Choose a new output directory. Preview the exact command sequence, then start the full run. For alternate source videos, pass `--input-root` to both commands. GPU extraction is the default. Use `--device cpu` for CPU extraction.
+Choose a new output directory. Preview the exact command sequence, then start the full run. For alternate source videos, pass `--input-root` to both commands. Tracking defaults to CPU on macOS and CUDA elsewhere. Select `--device mps` for Apple Metal or `--device cpu --tracking-workers N` for parallel CPU extraction.
 
 ```powershell
 uv run --project 02_code --frozen python 02_code/src/run_release.py --output-root 01_data/release_run --plan
@@ -85,7 +89,7 @@ For a collaborator analyzing motion, share the two motion ZIPs, manifest, checks
 uv run --project 02_code --frozen python 02_code/src/tools/package_paper_qc.py --output-root 01_data/release_run
 ```
 
-The CSV `input` value is relative to the RAVDESS input root. Point media-reading analyses at a local copy of the source recordings. Inputs, generated data, and archives live under the Git-ignored `01_data/` tree. The [pipeline guide](PIPELINE.md) also lists optional speech/song downloads.
+The CSV `input` field uses the portable `Actor_XX/filename.mp4` convention. FELT resolves that reference against either `Actor_XX/` or `XX/` under the input root. Point media-reading analyses at a local copy of the source recordings. Inputs, generated data, and archives live under the Git-ignored `01_data/` tree. The [pipeline guide](PIPELINE.md) also lists optional speech/song downloads.
 
 Positive Detectorv2 roll tilts towards the subject's right. In the corrected four landmark views, positive pure roll lifts the red axis towards the viewer's upper right. The correction affects the colored axes on the two landmark-only and two landmark-overlay videos. It changes no pose measurements. For an older output tree, regenerate stage 3 and stage 4 with `--overwrite` before rebuilding archives with `--overwrite`.
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import importlib.util
 import sys
 from pathlib import Path
@@ -82,3 +83,46 @@ def test_process_file_rejects_unexpected_missing_count(tmp_path: Path) -> None:
 def test_resolve_manifest_target_rejects_path_traversal(tmp_path: Path) -> None:
     with pytest.raises(fill.FillNaNError, match="Unsafe"):
         fill.resolve_manifest_target(tmp_path, "../outside.csv")
+
+
+def test_complete_detection_is_preserved_only_when_requested(tmp_path: Path) -> None:
+    path = tmp_path / "test.csv"
+    write_sample(path, target_value="11", face_score="0.87")
+    original = path.read_bytes()
+    with pytest.raises(fill.FillNaNError):
+        fill.process_file(task_for(path))
+
+    result = fill.process_file(task_for(path), allow_complete=True)
+
+    assert result.status == "complete_detection"
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(("value", "score"), [("10", "0"), ("NaN", "0.93"), ("Inf", "1")])
+def test_allow_complete_rejects_invalid_detections(
+    tmp_path: Path, value: str, score: str,
+) -> None:
+    path = tmp_path / "test.csv"
+    write_sample(path, target_value=value, face_score=score)
+    with pytest.raises(fill.FillNaNError):
+        fill.process_file(task_for(path), allow_complete=True)
+
+
+def test_unselected_manifest_target_writes_header_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "raw"
+    audit = tmp_path / "audit.csv"
+    monkeypatch.setattr(sys, "argv", [
+        "2_fill_missing_values.py", "--stem", "01-01-01-01-01-01-18",
+        "--raw-motion-root", str(root), "--audit", str(audit),
+    ])
+    monkeypatch.setattr(fill, "configure_logging", lambda path: None)
+
+    assert fill.main() == 0
+
+    with audit.open() as handle:
+        rows = csv.DictReader(handle)
+        assert "status" in rows.fieldnames
+        assert list(rows) == []
+    assert not root.exists()

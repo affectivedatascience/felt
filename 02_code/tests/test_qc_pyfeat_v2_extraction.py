@@ -34,3 +34,11 @@ def test_absolute_source_reference_is_nonportable(tmp_path: Path) -> None:
     assert stem_match
     assert not portable
     assert exists
+
+
+def test_portable_reference_resolves_numeric_actor_directory(tmp_path: Path) -> None:
+    source = tmp_path / "08" / "trial.mp4"
+    source.parent.mkdir()
+    source.write_bytes(b"video")
+    assert source_reference_status("Actor_08/trial.mp4", "trial", tmp_path) == (True, True, True)
+    assert source_reference_status("Actor_09/trial.mp4", "trial", tmp_path) == (True, True, False)

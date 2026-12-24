@@ -30,6 +30,7 @@ if str(CODE_ROOT) not in sys.path:
 
 from utils.ffmpeg_runtime import (  # noqa: E402
     configure_ffmpeg_dlls,
+    prepare_ffmpeg_cli,
     resolve_ffmpeg_bin,
 )
 from utils.video_rendering import write_figures_to_video  # noqa: E402
@@ -62,7 +63,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--ffmpeg-bin",
         type=Path,
-        help="Windows FFmpeg shared-build bin directory; normally auto-detected.",
+        help="FFmpeg 4-8 shared-build bin directory; normally auto-detected.",
     )
     return parser.parse_args(argv)
 
@@ -259,6 +260,8 @@ def create_video(
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
+    if argv is None:
+        prepare_ffmpeg_cli(args.ffmpeg_bin)
     create_video(
         args.input_csv,
         args.output_mp4,

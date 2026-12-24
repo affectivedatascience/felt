@@ -5,7 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
+
+from tools import generate_felt_visualization_set as renderer
 from tools.generate_all_felt_visualizations import (
     DEFAULT_VIEW_NAMES,
     discover_csvs,
@@ -90,3 +93,17 @@ def test_all_products_use_channel_and_canonical_landmark_names(
 def test_output_paths_reject_unknown_channel_or_incomplete_filename(tmp_path: Path, stem: str) -> None:
     with pytest.raises(ValueError, match="Invalid RAVDESS filename"):
         organized_output_paths(tmp_path / f"{stem}.csv", tmp_path / "out")
+
+
+@pytest.mark.parametrize("input_column", [True, False])
+def test_overlay_uses_numeric_actor_input(
+    tmp_path: Path, monkeypatch, input_column: bool,
+) -> None:
+    stem = "01-01-01-01-01-01-01"
+    video = tmp_path / "01" / f"{stem}.mp4"
+    video.parent.mkdir()
+    video.write_bytes(b"video")
+    monkeypatch.setattr(renderer, "INPUT_DIR", tmp_path)
+    data = pd.DataFrame({"input": [f"Actor_01/{stem}.mp4"]} if input_column else {})
+    csv_path = tmp_path / "output" / "speech" / "Actor_01" / f"{stem}.csv"
+    assert renderer.infer_source_video(data, csv_path) == video

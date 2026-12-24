@@ -18,14 +18,20 @@ Two mesh sources are useful for different questions:
 from __future__ import annotations
 
 import argparse
+import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+CODE_ROOT = Path(__file__).resolve().parents[1]
+if str(CODE_ROOT) not in sys.path:
+    sys.path.insert(0, str(CODE_ROOT))
+
+from utils.ffmpeg_runtime import configure_ffmpeg_dlls, prepare_ffmpeg_cli  # noqa: E402
 
 AU_COLUMNS = [
     "AU01", "AU02", "AU04", "AU05", "AU06", "AU07", "AU09", "AU10",
@@ -411,6 +417,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
     if args.fps <= 0:
         raise ValueError("fps must be positive")
+    if argv is None:
+        configure_ffmpeg_dlls(prepare_ffmpeg_cli())
     figure = create_sequence_figure(
         args.input_csv,
         source=args.source,

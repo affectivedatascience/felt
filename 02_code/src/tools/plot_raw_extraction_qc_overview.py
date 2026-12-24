@@ -21,7 +21,7 @@ CODE_ROOT = Path(__file__).resolve().parents[1]
 if str(CODE_ROOT) not in sys.path:
     sys.path.insert(0, str(CODE_ROOT))
 
-from utils.felt_paths import OUTPUT_DIR
+from utils.felt_paths import OUTPUT_DIR  # noqa: E402
 
 DEFAULT_QC_DIR = OUTPUT_DIR / "qc" / "raw_motion_report"
 DEFAULT_COUNTS = DEFAULT_QC_DIR / "raw_extraction_qc_counts.csv"
@@ -134,7 +134,10 @@ def create_figure(data: pd.DataFrame) -> plt.Figure:
     diagnostic_axis.set_yticks(y_positions, diagnostics["display_label"])
     diagnostic_axis.invert_yaxis()
     for position, value in zip(y_positions, diagnostics["count"], strict=True):
-        diagnostic_axis.text(float(value) + 18, position, f"{int(value):,}", va="center")
+        diagnostic_axis.annotate(
+            f"{int(value):,}", xy=(value, position),
+            xytext=(4, 0), textcoords="offset points", va="center",
+        )
     diagnostic_axis.set_xlim(0, max(float(diagnostics["count"].max()) * 1.18, 1))
     diagnostic_axis.set_xlabel("Observed count")
     diagnostic_axis.set_title("Non-gating diagnostics", loc="left", fontweight="bold")
