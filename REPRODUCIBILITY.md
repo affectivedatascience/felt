@@ -45,6 +45,12 @@ and Git revision.
   and blendshape cutoffs plus calibration-corpus provenance.
 - `02_code/uv.lock` resolves the Python dependency graph.
 
+The current profile uses the December 2026 Apple Silicon MPS calibration
+from 2,452 corrected recordings. The mesh and 68-point landmarks both use
+5.00 Hz on all devices. The August calibration used 3.75 Hz for both families
+and remains in the Git history. The configuration records the calibration
+input digests, extraction revision and estimator revision.
+
 The smoothing stage uses the approved settings above. After video QC, the
 full runner independently estimates cutoffs from the corrected raw tracking
 data for comparison in [Supplemental 3](README.md#generate-supplemental-3).

@@ -20,6 +20,8 @@ BOUNDED = {"action_unit": ACTION_UNIT_COLUMNS, "blendshape": BLENDSHAPE_COLUMNS}
 @pytest.fixture
 def reports(tmp_path):
     master = json.loads(MASTER.read_text(encoding="utf-8"))
+    # Simulate an older applied cutoff distinct from every estimate below.
+    master["geometric_cutoffs_hz"]["face_mesh"] = 3.75
     trials = pd.DataFrame(
         {
             "stem": ["a", "b", "c"],

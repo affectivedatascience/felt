@@ -22,6 +22,11 @@ The goals are to:
 5. preserve complete provenance and QC records for estimation, filtering, and
    bounded-value clipping.
 
+The current [approved configuration](../02_code/config/master_cutoffs_v2.json)
+uses the December 2026 full-corpus Mac calibration on every platform.
+The mesh and landmark cutoffs are 5.00 Hz. The dated account below describes
+the earlier calibration.
+
 Implementation status (2026-08-19):
 
 - shared schema, filter-design, residual-autocorrelation, integrity, and

@@ -174,6 +174,10 @@ class MasterArtifactTests(unittest.TestCase):
             set(ACTION_UNIT_COLUMNS) | set(BLENDSHAPE_COLUMNS),
         )
         self.assertEqual(artifact["input"]["available_file_count"], 2452)
+        self.assertEqual(artifact["geometric_cutoffs_hz"]["face_mesh"], 5.0)
+        self.assertEqual(artifact["geometric_cutoffs_hz"]["landmarks_68"], 5.0)
+        # A pooled median may fall between the quarter-Hz search points.
+        self.assertEqual(artifact["independent_cutoffs_hz"]["AU25"], 4.625)
 
     def test_master_round_trip(self) -> None:
         payload = {

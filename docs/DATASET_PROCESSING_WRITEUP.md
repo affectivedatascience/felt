@@ -238,12 +238,14 @@ coordinate-specific attenuation that could warp the face or head geometry.
 Action Units and blendshapes were not pooled with geometry; each received an
 independent feature-specific cutoff.
 
-The approved geometric master cutoffs were:
+The current geometric cutoffs come from the full Mac MPS calibration. The
+August 2026 run used 3.75 Hz for the mesh and landmarks. All platforms now
+use the following settings.
 
 | Signal family | Cutoff |
 | --- | ---: |
-| Face mesh | 3.75 Hz |
-| 68-point landmarks | 3.75 Hz |
+| Face mesh | 5.00 Hz |
+| 68-point landmarks | 5.00 Hz |
 | Head rotation | 3.75 Hz |
 | Head translation | 3.25 Hz |
 | Eye gaze | 3.50 Hz |
@@ -261,7 +263,7 @@ master was then applied to all 2,452 files, with geometry, AUs, and blendshapes
 enabled. The final smoothing run completed without processing errors.
 
 Filtering can move bounded scores slightly outside their theoretical range.
-The post-filter clipping audit found 445,802 clipped values across 71 of 72
+The August 2026 clipping audit found 445,802 clipped values across 71 of 72
 bounded AU/blendshape columns: 2.06% of the 21,589,488 bounded values audited.
 Approximately 96.1% of clipped values were negative excursions; the maximum
 undershoot was 0.080 and the maximum overshoot was 0.069. Values were clipped

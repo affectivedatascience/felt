@@ -4,7 +4,7 @@
     "profile": "geometry_action_units_blendshapes",
     "status": "approved release configuration"
   },
-  "created_at_utc": "2026-08-19T04:14:42.948116+00:00",
+  "created_at_utc": "2026-12-25T16:23:46.625008+00:00",
   "estimation": {
     "candidate_cutoffs_hz": [
       1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5,
@@ -32,10 +32,10 @@
   "geometric_cutoffs_hz": {
     "eye_gaze": 3.5,
     "face_box": 3.25,
-    "face_mesh": 3.75,
+    "face_mesh": 5.0,
     "head_rotation": 3.75,
     "head_translation": 3.25,
-    "landmarks_68": 3.75
+    "landmarks_68": 5.0
   },
   "independent_cutoffs_hz": {
     "AU01": 3.5,
@@ -50,14 +50,14 @@
     "AU12": 3.75,
     "AU14": 3.25,
     "AU15": 4.0,
-    "AU17": 3.75,
+    "AU17": 4.0,
     "AU20": 3.75,
     "AU23": 3.75,
     "AU24": 4.25,
-    "AU25": 4.5,
+    "AU25": 4.625,
     "AU26": 4.75,
     "AU28": 3.5,
-    "AU43": 4.25,
+    "AU43": 4.5,
     "_neutral": 3.75,
     "browDownLeft": 3.75,
     "browDownRight": 3.75,
@@ -67,7 +67,7 @@
     "cheekPuff": 5.0,
     "cheekSquintLeft": 4.0,
     "cheekSquintRight": 3.75,
-    "eyeBlinkLeft": 4.75,
+    "eyeBlinkLeft": 5.0,
     "eyeBlinkRight": 4.75,
     "eyeLookDownLeft": 5.0,
     "eyeLookDownRight": 5.0,
@@ -78,15 +78,15 @@
     "eyeLookUpLeft": 4.5,
     "eyeLookUpRight": 4.5,
     "eyeSquintLeft": 4.0,
-    "eyeSquintRight": 3.75,
+    "eyeSquintRight": 4.0,
     "eyeWideLeft": 4.25,
     "eyeWideRight": 4.25,
-    "jawForward": 4.75,
+    "jawForward": 5.0,
     "jawLeft": 4.5,
     "jawOpen": 5.25,
     "jawRight": 4.75,
     "mouthClose": 4.5,
-    "mouthDimpleLeft": 4.75,
+    "mouthDimpleLeft": 5.0,
     "mouthDimpleRight": 4.75,
     "mouthFrownLeft": 4.0,
     "mouthFrownRight": 4.0,
@@ -94,7 +94,7 @@
     "mouthLeft": 3.5,
     "mouthLowerDownLeft": 5.0,
     "mouthLowerDownRight": 5.0,
-    "mouthPressLeft": 3.75,
+    "mouthPressLeft": 4.0,
     "mouthPressRight": 3.75,
     "mouthPucker": 4.25,
     "mouthRight": 3.75,
@@ -109,14 +109,14 @@
     "mouthUpperUpLeft": 4.75,
     "mouthUpperUpRight": 4.75,
     "noseSneerLeft": 4.0,
-    "noseSneerRight": 4.0
+    "noseSneerRight": 4.25
   },
   "input": {
     "available_file_count": 2452,
-    "content_manifest_digest": "bd24d64642240ecda6dc25d1d8ddde92c51c535cbe2e0b226c2472199020110f",
+    "content_manifest_digest": "1999b452e1f2cc7c6e3628bb7ce8efacdcd154f8612df48ee7ef6ab3fe023e49",
     "content_manifest_digest_algorithm": "sha256(relative_path,NUL,file_sha256,newline)",
     "corpus_type": "full",
-    "manifest_digest": "a3a2354d721af04f81277e8fb50680e28bb4c7bad745cf414df2ca60c3f302ac",
+    "manifest_digest": "e15011ef4f5ed4821db30ad0c0c313a9f18f53246b6aa592c1bea284721a0b7c",
     "manifest_digest_algorithm": "sha256(relative_path,NUL,size,newline)",
     "path_manifest_digest": "8aafea1d71c0c0723dae42d6e10cb9620bd6185f6320be020c583dbbec981509",
     "path_manifest_digest_algorithm": "sha256(relative_path,newline)",
@@ -128,10 +128,15 @@
   },
   "procedure_version": "1.0",
   "provenance": {
-    "estimation_git_revision": "e6edbd3ff76b933a9f546b1446f245e6c592d50c",
-    "estimation_worktree_dirty": true,
-    "full_qc_artifact": "01_data/02_output/qc/challis_smoothing/master_cutoffs.json",
-    "note": "Portable release copy. Corpus digests were refreshed after byte-only normalization of the input source-reference column; all numerical calibration data are unchanged."
+    "calibration_device": "mps",
+    "calibration_platform": "macOS-27.3.1-arm64-arm-64bit",
+    "calibration_py_feat": "2.0.3",
+    "calibration_torch": "2.13.0",
+    "estimation_artifact_sha256": "19b47568b9ba9ed2ca8a507a14f8251f31e26b9487f5edbddbde608b07e3c5a2",
+    "estimation_git_revision": "2f11512851c55dc75e64dab244acd3f562b71cda",
+    "estimation_worktree_dirty": false,
+    "extraction_git_revision": "8806c52d3b58fced02d2e96d59a5e8dfd559d705",
+    "note": "Full-corpus Mac calibration from corrected RAVDESS tracking. All supported devices use these fixed settings. The cutoff audit reports fresh estimates separately."
   },
   "schema_version": 1
 }
