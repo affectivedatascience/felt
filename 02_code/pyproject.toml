@@ -27,9 +27,9 @@ url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu130" }
-torchvision = { index = "pytorch-cu130" }
-torchcodec = { index = "pytorch-cu130" }
+torch = { index = "pytorch-cu130", marker = "sys_platform != 'darwin'" }
+torchvision = { index = "pytorch-cu130", marker = "sys_platform != 'darwin'" }
+torchcodec = { index = "pytorch-cu130", marker = "sys_platform != 'darwin'" }
 
 [dependency-groups]
 dev = [

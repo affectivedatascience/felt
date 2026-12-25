@@ -18,8 +18,9 @@ import argparse
 import csv
 import io
 import logging
+import math
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 SCRIPT_PATH = Path(__file__).resolve()
@@ -224,7 +225,23 @@ def write_replacement_row(
         handle.writelines(original_lines)
 
 
-def process_file(task: FillTask, dry_run: bool = False) -> FillResult:
+def complete_detection(header: list[str], row: list[str]) -> bool:
+    """Require finite model outputs and exclude the failed-detection sentinel."""
+    if len(row) != len(header) or "FaceScore" not in header:
+        return False
+    try:
+        return 0 < float(row[header.index("FaceScore")]) <= 1 and all(
+            math.isfinite(float(row[i]))
+            for i in model_output_columns(header)
+            if header[i] != "Identity"
+        )
+    except ValueError:
+        return False
+
+
+def process_file(
+    task: FillTask, dry_run: bool = False, *, allow_complete: bool = False
+) -> FillResult:
     """Verify and optionally apply one reviewed correction."""
     if not task.csv_path.is_file():
         raise FileNotFoundError(f"Correction target not found: {task.csv_path}")
@@ -234,7 +251,11 @@ def process_file(task: FillTask, dry_run: bool = False) -> FillResult:
     missing_before = sum(value == "" for value in rows[row_number])
 
     if missing_before == 0:
-        if not model_output_matches_previous(rows, row_number):
+        if model_output_matches_previous(rows, row_number):
+            status = "already_corrected"
+        elif allow_complete and complete_detection(rows[0], rows[row_number]):
+            status = "complete_detection"
+        else:
             raise FillNaNError(
                 f"Correction target has no blanks but does not match the approved "
                 f"repaired row: {task.relative_csv_path} frame {task.frame}"
@@ -247,7 +268,7 @@ def process_file(task: FillTask, dry_run: bool = False) -> FillResult:
             missing_cells_before=0,
             missing_cells_after=0,
             overwritten_nonblank_cells=0,
-            status="already_corrected",
+            status=status,
             rationale=task.rationale,
         )
 
@@ -296,7 +317,7 @@ def write_audit(audit_path: Path, results: list[FillResult]) -> None:
     """Write the correction audit table."""
     audit_path.parent.mkdir(parents=True, exist_ok=True)
     with audit_path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(asdict(results[0])))
+        writer = csv.DictWriter(handle, fieldnames=[f.name for f in fields(FillResult)])
         writer.writeheader()
         writer.writerows(asdict(result) for result in results)
 
@@ -308,6 +329,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--audit", type=Path)
     parser.add_argument("--log-file", type=Path)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--stem", action="append", default=[],
+        help="Apply manifest entries only to the named subset. Repeat for each trial.",
+    )
+    parser.add_argument(
+        "--allow-complete", action="store_true",
+        help="Record a successful hardware-dependent detection without replacing it.",
+    )
     return parser.parse_args()
 
 
@@ -329,8 +358,13 @@ def main() -> int:
     configure_logging(args.log_file)
 
     tasks = load_tasks(args.manifest, args.raw_motion_root)
-    logging.info("Loaded %d approved missing-value correction(s).", len(tasks))
-    results = [process_file(task, dry_run=args.dry_run) for task in tasks]
+    if args.stem:
+        tasks = [task for task in tasks if task.csv_path.stem in args.stem]
+    logging.info("Selected %d approved missing-value correction(s).", len(tasks))
+    results = [
+        process_file(task, dry_run=args.dry_run, allow_complete=args.allow_complete)
+        for task in tasks
+    ]
     write_audit(args.audit, results)
 
     for result in results:

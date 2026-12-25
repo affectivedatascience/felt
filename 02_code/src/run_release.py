@@ -15,35 +15,47 @@ from importlib.metadata import version
 from pathlib import Path
 
 from utils.felt_paths import INPUT_DIR
-from utils.ffmpeg_runtime import resolve_ffmpeg_bin
+from utils.ffmpeg_runtime import configure_ffmpeg_environment, resolve_ffmpeg_bin
+from utils.tracking_runtime import DEFAULT_DEVICE, DEVICES
 
 SRC = Path(__file__).resolve().parent
 
 
-def release_commands(root: Path, raw_qc_only: bool, device: str, render_workers: int = 8) -> list[list[str]]:
+def release_commands(
+    root: Path, raw_qc_only: bool, device: str, render_workers: int = 8,
+    *, tracking_workers: int = 1, batch_size: int = 1, pyfeat_num_workers: int = 0,
+    frame_workers: int = 8, smoothing_workers: int = 12, video_qc_workers: int = 16,
+    stems: tuple[str, ...] = (),
+) -> list[list[str]]:
+    selection = [arg for stem in stems for arg in ("--stem", stem)]
+    track = ["1_extract_raw_tracking.py", "--device", device, "--workers", str(tracking_workers),
+             "--batch-size", str(batch_size), "--pyfeat-num-workers", str(pyfeat_num_workers),
+             *selection]
+    repair = ["2_fill_missing_values.py", *selection]
+    if device in ("cpu", "mps"):
+        repair.append("--allow-complete")
     qc = root / "qc"
     pre = qc / "pyfeat_v2_pre_correction"
     report = qc / "raw_motion_report"
     # A post-correction rerun must preserve the original pre-correction evidence.
     counts = (report if raw_qc_only else pre) / "frame_count.csv"
-    commands = [["tools/validate_ravdess_inputs.py"]]
+    commands = [["tools/validate_ravdess_inputs.py", *selection]]
     if not raw_qc_only:
         commands += [
-            ["1_extract_raw_tracking.py", "--dry-run", "--report",
+            [*track, "--dry-run", "--report",
              str(root / "logs" / "extraction_dry_run.csv")],
-            ["1_extract_raw_tracking.py", "--device", device, "--workers", "1",
-             "--batch-size", "1", "--pyfeat-num-workers", "0"],
+            track,
         ]
     commands.append(["tools/qc_motion_csv_frame_counts.py", "--count-mode", "decoded",
-                     "--workers", "8", "--report", str(counts)])
+                     "--workers", str(frame_workers), "--report", str(counts)])
     audit = ["tools/qc_pyfeat_v2_extraction.py", "--frame-report", str(counts), "--qc-dir"]
     if not raw_qc_only:
         commands += [
             [*audit, str(pre)],
             ["tools/qc_missing_values.py", "--qc-dir", str(pre / "missing")],
-            ["2_fill_missing_values.py", "--dry-run", "--audit",
+            [*repair, "--dry-run", "--audit",
              str(pre / "correction_preview.csv")],
-            ["2_fill_missing_values.py"],
+            repair,
         ]
     commands += [
         [*audit, str(qc / "pyfeat_v2_post_correction")],
@@ -58,12 +70,13 @@ def release_commands(root: Path, raw_qc_only: bool, device: str, render_workers:
     ]
     if not raw_qc_only:
         commands += [
-            ["3_clean_signals.py", "--workers", "12"],
+            ["3_clean_signals.py", "--workers", str(smoothing_workers),
+             *(["--allow-input-manifest-mismatch"] if stems else [])],
             ["4_generate_visualizations.py", "--dry-run", "--workers", str(render_workers)],
             ["4_generate_visualizations.py", "--workers", str(render_workers)],
-            ["tools/qc_visualization_outputs.py", "--workers", "16"],
-            ["5_package_release.py", "--dry-run"],
-            ["5_package_release.py"],
+            ["tools/qc_visualization_outputs.py", "--workers", str(video_qc_workers)],
+            ["5_package_release.py", "--dry-run", *selection],
+            ["5_package_release.py", *selection],
         ]
     return commands
 
@@ -74,16 +87,47 @@ def main() -> None:
                         help="New directory for a timed release, or existing output for --raw-qc-only.")
     parser.add_argument("--input-root", type=Path, default=INPUT_DIR)
     parser.add_argument("--ffmpeg-bin", type=Path, help="Compatible FFmpeg and ffprobe directory.")
-    parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+    parser.add_argument("--device", choices=DEVICES, default=DEFAULT_DEVICE,
+                        help="Tracking device (default: %(default)s).")
+    parser.add_argument("--tracking-workers", "--workers", type=int, default=1,
+                        help="Concurrent tracking processes, each with a separate detector.")
+    parser.add_argument("--batch-size", type=int, default=1, help="Tracking frames per batch.")
+    parser.add_argument("--pyfeat-num-workers", type=int, default=0,
+                        help="Data loader workers per detector.")
+    parser.add_argument("--stem", action="append", default=[],
+                        help="Build a labelled test subset from a full input tree. Repeat for each trial.")
+    parser.add_argument("--frame-workers", type=int, default=8)
+    parser.add_argument("--smoothing-workers", type=int, default=12)
+    parser.add_argument("--video-qc-workers", type=int, default=16)
     parser.add_argument("--render-workers", type=int, default=8, help="Concurrent visualization trials.")
     parser.add_argument("--plan", action="store_true", help="Print commands and exit before writing.")
     parser.add_argument("--raw-qc-only", action="store_true", help="Audit existing corrected raw CSVs.")
     args = parser.parse_args()
     root = args.output_root.resolve()
     inputs = args.input_root.resolve()
-    if args.render_workers < 1:
-        parser.error("--render-workers must be positive")
-    commands = release_commands(root, args.raw_qc_only, args.device, args.render_workers)
+    for option in ("tracking_workers", "batch_size", "frame_workers", "smoothing_workers",
+                   "render_workers", "video_qc_workers"):
+        if getattr(args, option) < 1:
+            parser.error(f"--{option.replace('_', '-')} must be positive")
+    if args.pyfeat_num_workers < 0:
+        parser.error("--pyfeat-num-workers must be nonnegative")
+    summary = root / "qc" / "ravdess_input_summary.json"
+    if args.raw_qc_only and summary.is_file():
+        # A re-audit must not replace the original full/subset inventory with
+        # a different selection before discovering that the CSVs disagree.
+        original = json.loads(summary.read_text(encoding="utf-8")).get("selected_stems", [])
+        if args.stem and sorted(args.stem) != original:
+            parser.error("The requested stems differ from the original run.")
+        args.stem = original
+    if len(set(args.stem)) != len(args.stem):
+        parser.error("Duplicate --stem selection")
+    commands = release_commands(
+        root, args.raw_qc_only, args.device, args.render_workers,
+        tracking_workers=args.tracking_workers, batch_size=args.batch_size,
+        pyfeat_num_workers=args.pyfeat_num_workers, frame_workers=args.frame_workers,
+        smoothing_workers=args.smoothing_workers, video_qc_workers=args.video_qc_workers,
+        stems=tuple(args.stem),
+    )
     print(f"Inputs: {inputs}\nOutputs: {root}", flush=True)
     for command in commands:
         print(shlex.join(["python", *command]), flush=True)
@@ -97,10 +141,15 @@ def main() -> None:
         parser.error("--raw-qc-only requires an existing 01_raw_motion directory.")
 
     env = {**os.environ, "FELT_INPUT_DIR": str(inputs), "FELT_OUTPUT_DIR": str(root)}
+    if sys.platform == "darwin":
+        env.setdefault("MPLBACKEND", "Agg")
+        env.setdefault("OMP_NUM_THREADS", "1")
+        env.setdefault("VECLIB_MAXIMUM_THREADS", "1")
     ffmpeg = resolve_ffmpeg_bin(args.ffmpeg_bin)
     if ffmpeg:
-        env.update(FFMPEG_DIR=str(ffmpeg), PATH=str(ffmpeg) + os.pathsep + env["PATH"])
-        env["IMAGEIO_FFMPEG_EXE"] = str(ffmpeg / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"))
+        configure_ffmpeg_environment(env, ffmpeg)
+    elif sys.platform == "darwin":
+        parser.error("Install shared FFmpeg with 'brew install ffmpeg@8' or set --ffmpeg-bin.")
     elif os.name == "nt":
         parser.error("Specify a shared FFmpeg 4–8 installation with --ffmpeg-bin.")
     if not args.raw_qc_only:
@@ -113,6 +162,8 @@ def main() -> None:
     )
     timing = {
         "git_revision": revision.stdout.strip() or None,
+        "selected_stems": sorted(args.stem),
+        "device": None if args.raw_qc_only else args.device,
         "platform": platform.platform(), "python": platform.python_version(),
         "packages": {name: version(name) for name in ("py-feat", "torch", "torchvision", "torchcodec")},
         "started_utc": datetime.now(timezone.utc).isoformat(), "stages": [],

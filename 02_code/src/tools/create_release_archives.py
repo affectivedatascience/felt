@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import uuid
@@ -17,15 +18,22 @@ CODE_ROOT = Path(__file__).resolve().parents[1]
 if str(CODE_ROOT) not in sys.path:
     sys.path.insert(0, str(CODE_ROOT))
 
+from tools.validate_ravdess_inputs import EXPECTED_COUNTS  # noqa: E402
 from utils.felt_paths import (  # noqa: E402
     OUTPUT_DIR,
     RAW_MOTION_DIR,
     RELEASE_ARCHIVE_DIR,
     SMOOTHED_MOTION_DIR,
     SMOOTHED_VIDEO_DIR,
+    actor_name,
+    parse_ravdess_stem,
+    should_process_full_av_speech_song,
+    vocal_channel_folder,
 )
 
 RELEASE_SCHEMA_VERSION = 1
+TRIAL_COUNT = EXPECTED_COUNTS["full_av"]
+VIEWS_PER_TRIAL = 7
 FIXED_ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 CANONICAL_VIDEO_ROOT = SMOOTHED_VIDEO_DIR / "felt_visualization_set"
 
@@ -43,12 +51,17 @@ class ArchiveSpec:
     compresslevel: int | None
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(*, allow_subset: bool = False) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-root", type=Path, default=RAW_MOTION_DIR)
     parser.add_argument("--smoothed-root", type=Path, default=SMOOTHED_MOTION_DIR)
     parser.add_argument("--video-root", type=Path, default=CANONICAL_VIDEO_ROOT)
-    parser.add_argument("--output-dir", type=Path, default=RELEASE_ARCHIVE_DIR)
+    parser.add_argument("--output-dir", type=Path)
+    if allow_subset:
+        parser.add_argument(
+            "--stem", action="append", default=[],
+            help="Package a verified test subset. Repeat for each selected trial.",
+        )
     parser.add_argument(
         "--input-qc-summary",
         type=Path,
@@ -75,36 +88,47 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Validate source inventories without hashing or writing archives.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if allow_subset and args.stem:
+        args.stem = sorted(set(args.stem))
+        args.output_dir = args.output_dir or OUTPUT_DIR / "04_subset_archives"
+        if args.output_dir.resolve() == RELEASE_ARCHIVE_DIR.resolve():
+            parser.error("Keep test subsets outside the full release directory.")
+    else:
+        args.output_dir = args.output_dir or RELEASE_ARCHIVE_DIR
+    return args
 
 
 def build_archive_specs(args: argparse.Namespace) -> tuple[ArchiveSpec, ...]:
-    """Return the approved unified FELT v2 archive specification."""
+    """Return archive specifications for a full release or explicit test subset."""
+    stems = getattr(args, "stem", ())
+    trials = len(stems) or TRIAL_COUNT
+    prefix = "subset_" if stems else ""
     return (
         ArchiveSpec(
-            "01_raw_motion.zip",
+            prefix + "01_raw_motion.zip",
             args.raw_root.resolve(),
             "01_raw_motion",
             ".csv",
-            2452,
+            trials,
             zipfile.ZIP_DEFLATED,
             9,
         ),
         ArchiveSpec(
-            "02_smoothed_motion.zip",
+            prefix + "02_smoothed_motion.zip",
             args.smoothed_root.resolve(),
             "02_smoothed_motion",
             ".csv",
-            2452,
+            trials,
             zipfile.ZIP_DEFLATED,
             9,
         ),
         ArchiveSpec(
-            "03_smoothed_video.zip",
+            prefix + "03_smoothed_video.zip",
             args.video_root.resolve(),
             "03_smoothed_video/felt_visualization_set",
             ".mp4",
-            17164,
+            trials * VIEWS_PER_TRIAL,
             zipfile.ZIP_STORED,
             None,
         ),
@@ -146,6 +170,30 @@ def load_json(path: Path) -> dict[str, object]:
     return payload
 
 
+def verify_subset(args: argparse.Namespace) -> int:
+    """Check the exact selected products in addition to the inventory counts."""
+    from tools.generate_felt_visualization_set import organized_output_paths
+    from tools.qc_visualization_outputs import count_csv_rows
+
+    rows = 0
+    for stem in args.stem:
+        if not re.fullmatch(r"[0-9]{2}(?:-[0-9]{2}){6}", stem):
+            raise ValueError(f"Invalid RAVDESS filename stem: {stem}")
+        code = parse_ravdess_stem(stem)
+        if not should_process_full_av_speech_song(code):
+            raise ValueError(f"Not a FELT trial: {stem}")
+        relative = Path(vocal_channel_folder(code), actor_name(code.actor), f"{stem}.csv")
+        smoothed = args.smoothed_root / relative
+        frames = count_csv_rows(args.raw_root / relative)
+        if count_csv_rows(smoothed) != frames:
+            raise ValueError(f"Smoothed frame count differs for {stem}")
+        for video in organized_output_paths(smoothed, args.video_root).values():
+            if not video.is_file():
+                raise ValueError(f"Missing subset video: {video}")
+        rows += frames
+    return rows
+
+
 def validate_qc_evidence(args: argparse.Namespace) -> dict[str, str]:
     """Require passing raw, smoothing, and decoded-video release gates."""
     input_path = args.input_qc_summary.resolve()
@@ -157,20 +205,16 @@ def validate_qc_evidence(args: argparse.Namespace) -> dict[str, str]:
     smoothing = load_json(smoothing_path)
     video = load_json(video_path)
 
-    if inputs.get("passed") is not True or inputs.get("counts") != {
-        "all_mp4": 4904,
-        "full_av": 2452,
-        "full_av_song": 1012,
-        "full_av_speech": 1440,
-        "video_only": 2452,
-        "video_only_song": 1012,
-        "video_only_speech": 1440,
-    }:
+    if inputs.get("passed") is not True or inputs.get("counts") != EXPECTED_COUNTS:
         raise ValueError("RAVDESS input QC did not pass the exact source contract.")
-
+    stems = getattr(args, "stem", [])
+    if inputs.get("selected_stems", []) != stems:
+        raise ValueError("Requested trial selection differs from RAVDESS input QC.")
+    trials = len(stems) or TRIAL_COUNT
+    videos = trials * VIEWS_PER_TRIAL
     raw_expected = {
-        "files_checked": 2452,
-        "total_extracted_rows": 299854,
+        "files_checked": trials,
+        "total_extracted_rows": verify_subset(args) if stems else 299854,
         "schema_mismatch_files": 0,
         "missing_required_column_files": 0,
         "input_path_missing_files": 0,
@@ -179,7 +223,7 @@ def validate_qc_evidence(args: argparse.Namespace) -> dict[str, str]:
         "files_with_missing_values": 0,
         "total_missing_cells": 0,
         "infinite_numeric_cells": 0,
-        "csv_decoded_frame_count_matches": 2452,
+        "csv_decoded_frame_count_matches": trials,
         "csv_decoded_frame_count_mismatches": 0,
         "invalid_frame_values": 0,
         "non_monotonic_frame_steps": 0,
@@ -193,19 +237,19 @@ def validate_qc_evidence(args: argparse.Namespace) -> dict[str, str]:
     if raw_mismatches:
         raise ValueError("Raw QC failed: " + "; ".join(raw_mismatches))
 
-    if smoothing.get("available_file_count") != 2452:
-        raise ValueError("Smoothing QC does not cover 2,452 available files.")
+    if smoothing.get("available_file_count") != trials:
+        raise ValueError(f"Smoothing QC does not cover {trials:,} available files.")
     completed = int(smoothing.get("processed_count", 0)) + int(
         smoothing.get("checkpoint_reused_count", 0)
     )
-    if completed != 2452:
-        raise ValueError(f"Smoothing QC covers {completed} completed files, not 2,452.")
+    if completed != trials:
+        raise ValueError(f"Smoothing QC covers {completed} completed files, expected {trials:,}.")
 
     if video.get("passed") is not True:
         raise ValueError("Decoded-video QC did not pass.")
-    if video.get("checked_video_count") != 17164:
-        raise ValueError("Decoded-video QC does not cover 17,164 files.")
-    if video.get("status_counts") != {"ok": 17164}:
+    if video.get("checked_video_count") != videos:
+        raise ValueError(f"Decoded-video QC does not cover {videos:,} files.")
+    if video.get("status_counts") != {"ok": videos}:
         raise ValueError("Decoded-video QC contains non-passing statuses.")
 
     return {
@@ -313,6 +357,7 @@ def verify_archive(archive_path: Path, expected_members: list[str]) -> None:
 def write_release_metadata(
     output_dir: Path,
     records: list[dict[str, object]],
+    stems: list[str] | None = None,
 ) -> None:
     """Write a stable release manifest and standard checksum file."""
     manifest = {
@@ -321,6 +366,9 @@ def write_release_metadata(
         "archive_count": len(records),
         "archives": records,
     }
+    if stems:
+        manifest["dataset"] = "FELT v2 test subset"
+        manifest["selected_stems"] = stems
     manifest_path = output_dir / "release_manifest.json"
     manifest_path.write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n",
@@ -336,7 +384,7 @@ def write_release_metadata(
 
 
 def main() -> None:
-    args = parse_args()
+    args = parse_args(allow_subset=True)
     evidence = validate_qc_evidence(args)
     specs = build_archive_specs(args)
     inventories = [(spec, collect_files(spec)) for spec in specs]
@@ -380,7 +428,7 @@ def main() -> None:
             }
         )
         print(f"Verified {archive_path}")
-    write_release_metadata(output_dir, records)
+    write_release_metadata(output_dir, records, args.stem)
     (output_dir / "qc_evidence_paths.json").write_text(
         json.dumps(evidence, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",

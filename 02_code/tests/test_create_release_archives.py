@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import sys
 import zipfile
 from argparse import Namespace
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+
+from tools import create_release_archives as archives
 from tools.create_release_archives import (
     ArchiveSpec,
     collect_files,
@@ -77,7 +80,8 @@ def test_archive_bytes_are_deterministic_and_verified(tmp_path: Path) -> None:
     verify_archive(first, expected)
 
 
-def test_validate_qc_evidence_requires_all_release_gates(tmp_path: Path) -> None:
+@pytest.fixture
+def passing_release_qc(tmp_path: Path) -> Namespace:
     input_path = tmp_path / "input.json"
     raw_path = tmp_path / "raw.json"
     smooth_path = tmp_path / "smooth.json"
@@ -142,16 +146,79 @@ def test_validate_qc_evidence_requires_all_release_gates(tmp_path: Path) -> None
         encoding="utf-8",
     )
 
-    evidence = validate_qc_evidence(
-        Namespace(
-            input_qc_summary=input_path,
-            raw_qc_summary=raw_path,
-            smoothing_qc_summary=smooth_path,
-            video_qc_summary=video_path,
-        )
+    return Namespace(
+        input_qc_summary=input_path,
+        raw_qc_summary=raw_path,
+        smoothing_qc_summary=smooth_path,
+        video_qc_summary=video_path,
     )
 
-    assert evidence["video_qc_summary"] == str(video_path.resolve())
+
+def test_validate_qc_evidence_requires_all_release_gates(passing_release_qc: Namespace) -> None:
+    args = passing_release_qc
+    evidence = validate_qc_evidence(args)
+    assert evidence["video_qc_summary"] == str(args.video_qc_summary.resolve())
+
+
+def test_subset_requires_exact_inventory_and_decoded_qc(
+    tmp_path: Path, passing_release_qc: Namespace, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tools.generate_felt_visualization_set import organized_output_paths
+
+    args = passing_release_qc
+    stem = "01-01-01-01-01-01-18"
+    relative = Path("speech", "Actor_18", stem + ".csv")
+    args.raw_root = tmp_path / "raw"
+    args.smoothed_root = tmp_path / "smooth"
+    args.video_root = tmp_path / "video"
+    for root in (args.raw_root, args.smoothed_root):
+        path = root / relative
+        path.parent.mkdir(parents=True)
+        path.write_text("frame,value\n0,1\n")
+    videos = organized_output_paths(relative, args.video_root)
+    for video in videos.values():
+        video.parent.mkdir(parents=True)
+        video.write_bytes(b"video")
+
+    def update(path: Path, **changes: object) -> None:
+        data = json.loads(path.read_text())
+        path.write_text(json.dumps({**data, **changes}))
+
+    update(args.input_qc_summary, selected_stems=[stem])
+    update(args.raw_qc_summary, files_checked=1, total_extracted_rows=1,
+           csv_decoded_frame_count_matches=1)
+    update(args.smoothing_qc_summary, available_file_count=1,
+           processed_count=1, checkpoint_reused_count=0)
+    update(args.video_qc_summary, checked_video_count=7, status_counts={"inventory_ok": 7})
+
+    with pytest.raises(ValueError, match="selection"):
+        validate_qc_evidence(args)  # full release cannot accept subset QC
+    args.stem = [stem]
+    with pytest.raises(ValueError, match="non-passing"):
+        validate_qc_evidence(args)
+    update(args.video_qc_summary, status_counts={"ok": 7})
+
+    args.output_dir = tmp_path / "out"
+    args.dry_run = args.overwrite = False
+    monkeypatch.setattr(archives, "parse_args", lambda allow_subset: args)
+    archives.main()
+    manifest = json.loads((args.output_dir / "release_manifest.json").read_text())
+    assert manifest["selected_stems"] == [stem]
+    assert [r["file_count"] for r in manifest["archives"]] == [1, 1, 7]
+    assert all(r["archive_name"].startswith("subset_") for r in manifest["archives"])
+
+    video.rename(video.with_name("wrong.mp4"))
+    with pytest.raises(ValueError, match="Missing subset video"):
+        validate_qc_evidence(args)
+
+
+def test_subset_archive_cli_keeps_release_separate(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["5_package_release.py", "--stem", "01-01-01-01-01-01-18"])
+    args = archives.parse_args(allow_subset=True)
+    assert args.output_dir == archives.OUTPUT_DIR / "04_subset_archives"
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--output-dir", str(archives.RELEASE_ARCHIVE_DIR)])
+    with pytest.raises(SystemExit):
+        archives.parse_args(allow_subset=True)
 
 
 def test_streamed_members_honor_requested_compression_level(tmp_path: Path) -> None:
@@ -170,3 +237,22 @@ def test_streamed_members_honor_requested_compression_level(tmp_path: Path) -> N
         files, tmp_path / "out", overwrite=False,
     )
     assert compressed.stat().st_size < uncompressed.stat().st_size / 10
+
+
+def test_qc_bundle_rejects_mismatched_subset_metadata(tmp_path: Path) -> None:
+    from tools.package_paper_qc import package
+
+    for folder in ("logs", "qc", "04_subset_archives"):
+        (tmp_path / folder).mkdir()
+    (tmp_path / "logs/release_timing.json").write_text(
+        '{"completed": true, "stages": [], "selected_stems": ["01-01-01-01-01-01-18"]}'
+    )
+    (tmp_path / "qc/ravdess_input_summary.json").write_text(
+        '{"selected_stems": ["01-01-01-01-01-01-18"]}'
+    )
+    (tmp_path / "04_subset_archives/release_manifest.json").write_text(
+        '{"selected_stems": ["01-01-01-01-01-01-01"]}'
+    )
+    with pytest.raises(ValueError, match="selection"):
+        package(tmp_path)
+    assert not (tmp_path / "04_release_archives").exists()

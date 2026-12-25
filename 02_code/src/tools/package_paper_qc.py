@@ -11,10 +11,17 @@ from pathlib import Path
 
 def package(root: Path) -> Path:
     qc = root / "qc"
-    release = root / "04_release_archives"
     timing = json.loads((root / "logs/release_timing.json").read_text(encoding="utf-8"))
     if timing.get("completed") is not True:
         raise ValueError("A completed release timing record is required.")
+    inputs = json.loads((qc / "ravdess_input_summary.json").read_text(encoding="utf-8"))
+    selection = inputs.get("selected_stems", [])
+    if timing.get("selected_stems", []) != selection:
+        raise ValueError("QC trial selection differs from the completed run.")
+    release = root / ("04_subset_archives" if selection else "04_release_archives")
+    manifest = json.loads((release / "release_manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("selected_stems", []) != selection:
+        raise ValueError("QC trial selection differs from the archive manifest.")
     for stage in [*timing["stages"], *timing.get("prior_failed_attempts", [])]:
         stage["command"] = [
             str(Path(arg).relative_to(root).as_posix()) if Path(arg).is_relative_to(root) else arg
@@ -47,7 +54,7 @@ def package(root: Path) -> Path:
     for name in ("reference_comparison_raw.json", "reference_comparison_smooth.json"):
         if (qc / name).is_file():
             paths.append(qc / name)
-    destination = release / "paper_qc.zip"
+    destination = release / ("subset_qc.zip" if selection else "paper_qc.zip")
     with tempfile.TemporaryDirectory(dir=release) as staging:
         temp = Path(staging) / destination.name
         with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as bundle:

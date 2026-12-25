@@ -4,6 +4,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "src" / "utils" / "felt_paths.py"
 SPEC = importlib.util.spec_from_file_location("felt_paths_under_test", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
@@ -36,3 +38,11 @@ def test_configured_path_uses_environment_override(tmp_path: Path) -> None:
 def test_input_and_output_environment_names_are_distinct() -> None:
     assert felt_paths.INPUT_DIR_ENV == "FELT_INPUT_DIR"
     assert felt_paths.OUTPUT_DIR_ENV == "FELT_OUTPUT_DIR"
+
+
+def test_actor_input_dir_rejects_ambiguous_actor(tmp_path: Path) -> None:
+    (tmp_path / "03").mkdir()
+    assert felt_paths.actor_input_dir(tmp_path, 3) == tmp_path / "03"
+    (tmp_path / "Actor_03").mkdir()
+    with pytest.raises(ValueError, match="Ambiguous"):
+        felt_paths.actor_input_dir(tmp_path, 3)

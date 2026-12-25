@@ -9,13 +9,19 @@ uv sync --frozen
 uv run python -m pytest -q -p no:cacheprovider -o pythonpath=src
 ```
 
-Use a Python version accepted by `pyproject.toml` (3.11–3.13). `--frozen`
+Use `uv sync --frozen --python 3.12` if uv chooses 3.13. The locked NumPy and SciPy versions have wheels for 3.11 and 3.12. `--frozen`
 prevents an unnoticed dependency resolution from changing `uv.lock`.
 
-## CUDA and CPU extraction
+## CUDA, MPS and CPU extraction
 
-The locked environment uses the CUDA 13 PyTorch wheel source, but extraction
-can still be requested on CPU:
+On Apple Silicon, follow the [macOS setup](docs/MACOS.md). Use a native
+arm64 Python and install `ffmpeg@8` alongside a newer default. Check for a
+stale `FFMPEG_DIR` override if a compatible Homebrew build is skipped.
+If Metal is unavailable, choose `--device cpu --tracking-workers 2` on the
+runner. Each additional process loads another copy of the detector.
+
+The locked Windows environment uses the CUDA 13 PyTorch wheel source.
+For standalone CPU extraction, run
 
 ```powershell
 uv run python src/1_extract_raw_tracking.py --device cpu --workers 1

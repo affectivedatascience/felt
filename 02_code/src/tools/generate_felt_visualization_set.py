@@ -48,8 +48,9 @@ from tools.plot_felt_sequence import (  # noqa: E402
     mesh_connections,
     select_rows,
 )
-from utils.felt_paths import INPUT_DIR  # noqa: E402
-from utils.video_rendering import write_figures_to_video  # noqa: E402
+from utils.felt_paths import INPUT_DIR, resolve_source_reference  # noqa: E402
+from utils.ffmpeg_runtime import configure_ffmpeg_dlls, prepare_ffmpeg_cli  # noqa: E402
+from utils.video_rendering import open_video_writer, write_figures_to_video  # noqa: E402
 
 DEFAULT_VIEW_NAMES = (
     "au_region_heatmap",
@@ -152,13 +153,16 @@ def parse_args() -> argparse.Namespace:
 
 def infer_source_video(data: pd.DataFrame, csv_path: Path) -> Path:
     if "input" in data and data["input"].notna().any():
-        candidate = Path(str(data.loc[data["input"].notna(), "input"].iloc[0]))
-        if candidate.exists():
+        reference = Path(str(data.loc[data["input"].notna(), "input"].iloc[0]))
+        candidate = resolve_source_reference(INPUT_DIR, reference)
+        if candidate.is_file():
             return candidate
+        if reference.is_file():
+            return reference
 
-    actor_name = csv_path.parent.name
-    candidate = INPUT_DIR / actor_name / f"{csv_path.stem}.mp4"
-    if candidate.exists():
+    reference = Path(csv_path.parent.name, f"{csv_path.stem}.mp4")
+    candidate = resolve_source_reference(INPUT_DIR, reference)
+    if candidate.is_file():
         return candidate
     raise FileNotFoundError(
         "Could not find the original video. Pass it explicitly with --source-video."
@@ -338,12 +342,12 @@ def write_mesh_overlay_videos(
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
     contour_writer = (
-        imageio.get_writer(contour_path, fps=fps, codec="libx264", macro_block_size=None)
+        open_video_writer(contour_path, fps)
         if contour_path
         else None
     )
     tessellation_writer = (
-        imageio.get_writer(tessellation_path, fps=fps, codec="libx264", macro_block_size=None)
+        open_video_writer(tessellation_path, fps)
         if tessellation_path
         else None
     )
@@ -397,7 +401,10 @@ def write_mesh_overlay_videos(
             requested = {
                 int(frame): index for index, frame in enumerate(source_frames)
             }
-            reader = imageio.get_reader(source_video)
+            reader = imageio.get_reader(
+                source_video,
+                input_params=["-threads", "1"] if sys.platform == "darwin" else [],
+            )
             for decoded_index, frame in enumerate(reader):
                 row_index = requested.get(decoded_index)
                 if row_index is not None:
@@ -800,7 +807,9 @@ def generate_visualization_set(
 
 
 def main() -> None:
-    _generate_from_args(parse_args())
+    args = parse_args()
+    configure_ffmpeg_dlls(prepare_ffmpeg_cli())
+    _generate_from_args(args)
 
 
 if __name__ == "__main__":

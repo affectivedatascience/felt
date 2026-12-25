@@ -28,7 +28,13 @@ for parent in CODE_ROOT.parents:
 else:
     raise RuntimeError("Could not find code root containing utils/.")
 
-from utils.felt_paths import INPUT_DIR, OUTPUT_DIR, RAW_MOTION_DIR  # noqa: E402
+from utils.felt_paths import (  # noqa: E402
+    INPUT_DIR,
+    OUTPUT_DIR,
+    RAW_MOTION_DIR,
+    is_portable_source_reference,
+    resolve_source_reference,
+)
 
 DEFAULT_QC_DIR = OUTPUT_DIR / "qc" / "pyfeat_v2_full"
 DEFAULT_FACE_THRESHOLD = 0.83
@@ -109,13 +115,8 @@ def source_reference_status(
     """Return stem-match, portability, and resolvability for one source value."""
     reference = Path(value)
     stem_matches = reference.stem == expected_stem
-    portable = (
-        not reference.is_absolute()
-        and len(reference.parts) == 2
-        and reference.parts[0].startswith("Actor_")
-        and reference.suffix.lower() == ".mp4"
-    )
-    resolved = reference if reference.is_absolute() else video_root / reference
+    portable = is_portable_source_reference(reference)
+    resolved = resolve_source_reference(video_root, reference)
     return stem_matches, portable, resolved.is_file()
 
 
