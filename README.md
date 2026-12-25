@@ -52,6 +52,28 @@ uv run --project 02_code --frozen python 02_code/src/run_release.py --raw-qc-onl
 
 The historical raw audit found out-of-frame landmark or mesh x/y coordinates in 90 trials and 2,895 distinct frames. These are diagnostics for reviewing coordinates near the image boundary. Counts use the dimensions on each row and exclude mesh depth. The overall gate and diagnostic counts are available in the repository. [Reference counts](docs/REFERENCE_RAW_QC_COUNTS.csv) · [Bounds, units and per-tool commands](docs/RAW_MOTION_QC.md)
 
+### Generate Supplemental 3
+
+Run the following commands from the repository root for a completed full release. Replace `01_data/macos_release` throughout if your output directory differs. The first command re-estimates Challis cutoffs from the corrected raw trials using 15 workers. Adjust `--workers` for your machine. Skip it if the matching estimates and both summaries already exist.
+
+```powershell
+uv run --project 02_code --frozen python 02_code/src/tools/estimate_challis_cutoffs.py --input-root 01_data/macos_release/01_raw_motion --qc-root 01_data/macos_release/qc/cutoff_estimation --log-file 01_data/macos_release/logs/supplemental_cutoffs.log --include-action-units --include-blendshapes --corpus-type full --workers 15
+uv run --project 02_code --frozen python 02_code/src/tools/generate_supplemental_qc.py --output-root 01_data/macos_release
+```
+
+The estimator writes `cutoff_summary.csv` (78 signals) and `cutoff_stratified_summary.csv` (3,120 signal-by-group rows) in `qc/cutoff_estimation/`. The latter covers channel, actor, emotion, intensity, statement and repetition. Keep the accompanying `master_cutoffs.json` with the summaries to identify the inputs and settings. These estimates use the release search grid of 1–12 Hz in 0.25 Hz steps. They can differ from the approved cutoffs in `02_code/config/master_cutoffs_v2.json`. Neither command changes the approved configuration, smoothed data, videos or release archives.
+
+The workbook generator reads the full pre- and post-correction audits, raw tracking files, smoothing reports, video checks and release timing record. It checks that the inputs and applied configuration match the run and verifies the bounds of valence, arousal and gaze angle. It writes `05_supplemental/Supplemental_3_QC.xlsx` under the output root. Use `--output` to choose another workbook path or `--overwrite` to replace an existing workbook.
+
+| Sheet | Contents |
+| --- | --- |
+| Summary | Trial and frame counts, diagnostics, face detection confidence, actor totals and smoothing agreement. |
+| all tracked, actor, speech_song | Frame-weighted descriptive statistics for 82 measures overall, by actor and by vocal channel. |
+| Extraction coverage | Completeness, range checks and image boundary counts. |
+| Tracking exceptions | One row per trial with any diagnostic. Multiple diagnostics may overlap and do not imply exclusion. |
+| Smoothing validation | Medians of within-trial statistics by family and channel, plus clipping counts. |
+| Cutoff distributions | Applied cutoffs beside newly estimated distributions overall, for speech and for song. |
+
 ## Machine configuration and runtime
 
 The full run started on December 19, 2026 and used **36,608.545 seconds of active runtime**, including the repeated frame audit and the stopped two-worker render. The final videos were regenerated with eight workers. The per-stage record also reports the interruption and calendar elapsed time. [Per-stage timings and QC](docs/RELEASE_RUN_20261219.md)
