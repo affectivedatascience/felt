@@ -118,6 +118,15 @@ uv run python src/tools/qc_visualization_outputs.py --workers 16
 
 Expected: 2,452 complete trials, zero pending trials, and 17,164 MP4s.
 
+## Generate the manuscript workbook on a full timed run
+
+After video QC the full runner estimates cutoff distributions and creates
+`05_supplemental/Supplemental_3_QC.xlsx`. The workbook uses the timing
+record from `run_release.py`. For an existing timed run, follow the
+[standalone commands](README.md#generate-supplemental-3) from the repository
+root. Submit the generated workbook separately with the manuscript. The
+following packaging step handles only the dataset.
+
 ## 8. Package the release
 
 ```powershell

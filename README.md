@@ -4,6 +4,8 @@ FELT pairs each full audiovisual RAVDESS speech or song trial with a raw Py-Feat
 
 For the paper, start with the [processing methods](docs/DATASET_PROCESSING_WRITEUP.md), [data dictionary](DATA_DICTIONARY.md), and [raw-motion QC measures](docs/RAW_MOTION_QC.md). Historical full-corpus results and the two-trial reproduction are dated in the [validation record](docs/REPRODUCIBILITY_VALIDATION.md).
 
+This repository contains the generators, tests, documentation and versioned inputs needed to reproduce FELT. Keep source videos, generated data, QC reports, archives and manuscript supplements outside version control. The default working directory for these files is `01_data/`, which Git ignores. The supplements accompany the *Data in Brief* manuscript.
+
 ## Reproduce the dataset
 
 **Apple Silicon** users can follow the [macOS setup and four-trial pilot](docs/MACOS.md).
@@ -30,7 +32,7 @@ uv run --project 02_code --frozen python 02_code/src/run_release.py --output-roo
 uv run --project 02_code --frozen python 02_code/src/run_release.py --output-root 01_data/release_run
 ```
 
-The runner performs extraction, decodes source videos for QC, preserves the pre-correction reports, applies the one reviewed repair, audits corrected data, smooths trajectories, renders seven views per trial, decodes each output video, and builds three verified archives. A failed command stops the sequence. For individual commands, existing output trees, or recovery after interruption, see the [stage-by-stage pipeline](PIPELINE.md).
+The runner performs extraction, decodes source videos for QC, preserves the pre-correction reports, applies the one reviewed repair, audits corrected data, smooths trajectories, renders seven views per trial, decodes each output video, estimates cutoff distributions for QC, writes the eight-sheet Supplemental 3 workbook, and builds three verified archives. A failed command stops the sequence. For individual commands, existing output trees, or recovery after interruption, see the [stage-by-stage pipeline](PIPELINE.md).
 
 ## Generate quality control
 
@@ -50,20 +52,22 @@ uv run --project 02_code --frozen python 02_code/src/run_release.py --raw-qc-onl
 | `qc/challis_smoothing/` | Inspect the smoothing manifest, errors, clipping counts and signal fidelity. |
 | `qc/visualization_outputs_summary.json` | Verify 17,164 decoded MP4s across all seven views. |
 
-The historical raw audit found out-of-frame landmark or mesh x/y coordinates in 90 trials and 2,895 distinct frames. These are diagnostics for reviewing coordinates near the image boundary. Counts use the dimensions on each row and exclude mesh depth. The overall gate and diagnostic counts are available in the repository. [Reference counts](docs/REFERENCE_RAW_QC_COUNTS.csv) · [Bounds, units and per-tool commands](docs/RAW_MOTION_QC.md)
+The historical raw audit found out-of-frame landmark or mesh x/y coordinates in 90 trials and 2,895 distinct frames. These are diagnostics for reviewing coordinates near the image boundary. Counts use the dimensions on each row and exclude mesh depth. For the counts from your own run, filter `qc/raw_motion_report/raw_extraction_qc_counts.csv` to `scope=overall`. See [bounds, units and per-tool commands](docs/RAW_MOTION_QC.md).
 
 ### Generate Supplemental 3
 
-Run the following commands from the repository root for a completed full release. Replace `01_data/macos_release` throughout if your output directory differs. The first command re-estimates Challis cutoffs from the corrected raw trials using 15 workers. Adjust `--workers` for your machine. Skip it if the matching estimates and both summaries already exist.
+A new full run generates `05_supplemental/Supplemental_3_QC.xlsx` after video verification. The cutoff audit uses the `--smoothing-workers` setting. Subset builds and `--raw-qc-only` skip the audit and workbook. Neither the dataset ZIPs nor the optional `paper_qc.zip` includes the workbook.
+
+To generate the workbook separately for an existing full timed run, use its output directory in both commands below. Skip the first command when matching estimates and summaries already exist. Use `--overwrite` on the second command only to replace an existing workbook.
 
 ```powershell
-uv run --project 02_code --frozen python 02_code/src/tools/estimate_challis_cutoffs.py --input-root 01_data/macos_release/01_raw_motion --qc-root 01_data/macos_release/qc/cutoff_estimation --log-file 01_data/macos_release/logs/supplemental_cutoffs.log --include-action-units --include-blendshapes --corpus-type full --workers 15
-uv run --project 02_code --frozen python 02_code/src/tools/generate_supplemental_qc.py --output-root 01_data/macos_release
+uv run --project 02_code --frozen python 02_code/src/tools/estimate_challis_cutoffs.py --input-root 01_data/release_run/01_raw_motion --qc-root 01_data/release_run/qc/cutoff_estimation --log-file 01_data/release_run/logs/supplemental_cutoffs.log --include-action-units --include-blendshapes --corpus-type full --workers 12
+uv run --project 02_code --frozen python 02_code/src/tools/generate_supplemental_qc.py --output-root 01_data/release_run
 ```
 
 The estimator writes `cutoff_summary.csv` (78 signals) and `cutoff_stratified_summary.csv` (3,120 signal-by-group rows) in `qc/cutoff_estimation/`. The latter covers channel, actor, emotion, intensity, statement and repetition. Keep the accompanying `master_cutoffs.json` with the summaries to identify the inputs and settings. These estimates use the release search grid of 1–12 Hz in 0.25 Hz steps. They can differ from the approved cutoffs in `02_code/config/master_cutoffs_v2.json`. Neither command changes the approved configuration, smoothed data, videos or release archives.
 
-The workbook generator reads the full pre- and post-correction audits, raw tracking files, smoothing reports, video checks and release timing record. It checks that the inputs and applied configuration match the run and verifies the bounds of valence, arousal and gaze angle. It writes `05_supplemental/Supplemental_3_QC.xlsx` under the output root. Use `--output` to choose another workbook path or `--overwrite` to replace an existing workbook.
+The workbook generator reads the full pre- and post-correction audits, raw tracking files, smoothing reports, video checks and release timing record. It checks that the inputs and applied configuration match the run and verifies the bounds of valence, arousal and gaze angle. Use `--output` to choose another workbook path. A fresh run reports its own device, dates, code revision and measurements. Numerical results may vary across hardware.
 
 | Sheet | Contents |
 | --- | --- |
@@ -104,6 +108,7 @@ On the December workstation, the seven-view renderer took **34.506 s** for the 9
 | `02_smoothed_motion/{speech,song}/Actor_XX/` | Filtered motion CSVs with a single `frame` in the first column. The redundant saved index is omitted. |
 | `03_smoothed_video/felt_visualization_set/{speech,song}/` | AU heatmap, blendshape heatmap, AU-driven mesh animation, and contour/tessellation versions of both landmark-only and source-overlay videos. |
 | `04_release_archives/` | `01_raw_motion.zip`, `02_smoothed_motion.zip`, `03_smoothed_video.zip`, `release_manifest.json`, and `SHA256SUMS.txt`. |
+| `05_supplemental/` | `Supplemental_3_QC.xlsx` for the manuscript, generated locally on full runs. |
 
 For a collaborator analyzing motion, share the two motion ZIPs, manifest, checksums and QC bundle from **one build**. Include the video ZIP for visual review. Build `04_release_archives/paper_qc.zip` after the timed run finishes. It contains the pre/post-correction summaries, repair audit, statistics, diagnostic plots, smoothing evidence, video QC and timing.
 
@@ -120,7 +125,7 @@ Positive Detectorv2 roll tilts towards the subject's right. In the corrected fou
 | Under `02_code/` | Purpose |
 | --- | --- |
 | `src/run_release.py`, `src/1_*.py` through `src/5_*.py` | Timed workflow and independently runnable production stages. |
-| `src/tools/` | Input preparation, release rendering and packaging, QC, and optional cutoff calibration. |
+| `src/tools/` | Input preparation, release rendering and packaging, QC, cutoff estimation and manuscript workbook generation. |
 | `src/utils/`, `config/` | Shared processing code, reviewed correction manifest, and approved smoothing cutoffs. |
 | `src/experimental/`, `src/legacy/` | Profiling, exploratory analyses, old renderers, and historical run helpers. |
 

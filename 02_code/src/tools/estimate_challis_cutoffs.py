@@ -45,6 +45,7 @@ from utils.challis_smoothing import (  # noqa: E402
     estimate_cutoffs_matrix,
     manifest_digest,
     median_summary,
+    path_manifest_digest,
     selected_column_groups,
     validate_input_dataframe,
     write_json,
@@ -726,6 +727,8 @@ def build_master_artifact(
             "corpus_type": corpus_type,
             "selected_file_count": len(paths),
             "available_file_count": all_available_count,
+            "path_manifest_digest_algorithm": "sha256(relative_path,newline)",
+            "path_manifest_digest": path_manifest_digest(paths, input_root),
             "manifest_digest_algorithm": "sha256(relative_path,NUL,size,newline)",
             "manifest_digest": manifest_digest(paths, input_root),
             "content_manifest_digest_algorithm": (

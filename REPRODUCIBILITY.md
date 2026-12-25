@@ -45,8 +45,12 @@ and Git revision.
   and blendshape cutoffs plus calibration-corpus provenance.
 - `02_code/uv.lock` resolves the Python dependency graph.
 
-Normal release production consumes these artifacts. It does not re-estimate
-cutoffs or reuse the historical Py-Feat 0.6.2 multi-face decisions.
+The smoothing stage uses the approved settings above. After video QC, the
+full runner independently estimates cutoffs from the corrected raw tracking
+data for comparison in [Supplemental 3](README.md#generate-supplemental-3).
+This audit leaves the applied settings unchanged. Keep the generated reports
+and manuscript files with the build under `01_data/` or outside the checkout.
+The workbook records the source revision, dates and device for each run.
 
 ## Expected corpus and output contract
 
@@ -62,6 +66,7 @@ cutoffs or reuse the historical Py-Feat 0.6.2 multi-face decisions.
 | Canonical views | 7 |
 | MP4s per view | 2,452 |
 | Total canonical MP4s | 17,164 |
+| Full-run QC supplement | One eight-sheet XLSX workbook |
 
 Released CSV source references use `Actor_XX/filename.mp4`, not extraction-host
 absolute paths. The 2026-09-06 cleanup migrated this metadata token in the

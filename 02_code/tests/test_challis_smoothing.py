@@ -287,6 +287,47 @@ class EndToEndSmoothingTests(unittest.TestCase):
             SRC_ROOT.parent / "config" / "master_cutoffs_v2.json",
         )
 
+    def test_estimated_master_passes_strict_smoothing_validation(self) -> None:
+        module = load_clean_signals_module()
+        config = EstimatorConfig(
+            sampling_frequency_hz=29.97,
+            order_per_pass=2,
+            max_lag=10,
+            candidate_cutoffs_hz=(1.0, 2.0, 3.0),
+            include_action_units=False,
+            include_blendshapes=False,
+            reject_boundaries=True,
+            min_valid_fraction=0.5,
+        )
+        summary = pd.DataFrame(
+            {
+                "pool_key": list(GEOMETRIC_COLUMN_GROUPS),
+                "video_count": 1,
+                "valid_video_count": 1,
+                "invalid_video_count": 0,
+                "boundary_column_count": 0,
+                "median": 2.0,
+            }
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "speech" / "Actor_01" / "example.csv"
+            path.parent.mkdir(parents=True)
+            path.write_text("frame,value\n0,1\n", encoding="utf-8")
+            paths = [path]
+            master = build_master_artifact(
+                paths, len(paths), root, root / "qc", config, summary, "full",
+                content_manifest_digest=content_manifest_digest(paths, root),
+            )
+            result = module.validate_calibration_corpus(
+                master, paths, root, allow_mismatch=False, require_content_match=True,
+            )
+            self.assertEqual(
+                master["input"]["path_manifest_digest_algorithm"],
+                "sha256(relative_path,newline)",
+            )
+            self.assertEqual(result["path_manifest_digest"], path_manifest_digest(paths, root))
+
     def test_calibration_validation_is_independent_of_root_path(self) -> None:
         module = load_clean_signals_module()
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:

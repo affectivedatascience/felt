@@ -1,6 +1,20 @@
 # Data
 /01_data/
 
+# FELT outputs in custom build directories
+01_raw_motion/
+02_smoothed_motion/
+03_smoothed_video/
+04_release_archives/
+04_subset_archives/
+05_supplemental/
+**/qc/
+**/logs/
+Supplemental_3_QC.xlsx
+cutoff_summary.csv
+cutoff_stratified_summary.csv
+/docs/REFERENCE_RAW_QC_COUNTS.csv
+
 # Old files
 /@old/
 
