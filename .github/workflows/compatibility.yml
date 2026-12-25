@@ -1,0 +1,78 @@
+name: FELT compatibility
+
+on:
+  push:
+    branches: [feature/macos-support]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.platform }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows x64
+            runner: windows-2025
+            python: "3.11"
+          - platform: macOS arm64
+            runner: macos-15
+            python: "3.12"
+    defaults:
+      run:
+        working-directory: 02_code
+    env:
+      HF_HUB_OFFLINE: "1"
+      UV_PYTHON_PREFERENCE: only-managed
+      UV_HTTP_TIMEOUT: "120"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+
+      - name: Install shared FFmpeg and OpenMP on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install ffmpeg@8 libomp
+          echo "FFMPEG_DIR=$(brew --prefix ffmpeg@8)/bin" >> "$GITHUB_ENV"
+
+      - name: Install shared FFmpeg on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          $build = 'ffmpeg-8.0.1-full_build-shared'
+          $url = "https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/$build.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive -MaximumRetryCount 2
+          $expected = 'e4a40b46e3a3f3e5f2ed28352bd1fd6c733ae3808a8743682ef7f0d4e20c7d51'
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'FFmpeg archive checksum mismatch'
+          }
+          Expand-Archive -Path $archive -DestinationPath $env:RUNNER_TEMP
+          "FFMPEG_DIR=$env:RUNNER_TEMP\$build\bin" >> $env:GITHUB_ENV
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Run FELT tests
+        run: uv run --no-sync python -m pytest -q -rs -p no:cacheprovider -o pythonpath=src tests
+
+      - name: Check Py-Feat, video encoding, QC and device support
+        run: uv run --no-sync python tests/smoke_runtime.py
