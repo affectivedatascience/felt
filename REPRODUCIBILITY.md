@@ -134,11 +134,16 @@ rows belong only to the historical Py-Feat 0.6.2 dataset under `062/`.
 
 The September 2026 smoothing checkpoint signature was
 `abc92430897d564c9fc027431d7f283cae11fa731016996dbd50dcf1bac973e0`.
-The current checkpoint signature is
+The subsequent layout revision used the signature
 `b435034bf3cf80b541c9695af3e966d026e75be1f9d6400967bc3f907b9c7686`,
-which includes the revised smoothed CSV layout. Old
-checkpoints require regeneration with stage 3's `--overwrite` option when
-using an existing tree. The approved filter cutoffs are the same.
+before the Mac calibration. Stage 3 now uses version 4 checkpoints and
+clips negative smoothed gaze magnitudes to zero. Each run records its
+signature, code revision and gaze correction count in
+`qc/challis_smoothing/smoothing_run_manifest.json`. Regenerate older
+checkpoints with stage 3's `--overwrite` option, refresh downstream QC
+and the workbook, and rebuild affected archives with `--overwrite`.
+Changes to cutoffs also require regenerating the videos and video QC.
+
 The current video inventory contains 17,164 non-empty MP4s, exactly 2,452 for
 each canonical view. `qc_visualization_outputs.py` performs the independent
 decoded-frame and stream-property acceptance audit, and stage 5 enforces the

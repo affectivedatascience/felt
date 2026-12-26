@@ -13,6 +13,7 @@ from tools.supplemental_data import (
     METRIC_GROUPS,
     STAT_COLUMNS,
     describe,
+    gaze_corrections,
     scan_raw,
 )
 from utils.challis_smoothing import GEOMETRIC_COLUMN_GROUPS
@@ -37,6 +38,28 @@ def test_raw_data_bounds_and_provenance(tmp_path):
     path.write_bytes(b"gaze_angle,valence,arousal\n0,NaN,0\n")
     with pytest.raises(ValueError, match="non-finite valence"):
         scan_raw(tmp_path, {name: 1}, "stale")
+
+
+def test_gaze_audit_matches_inventory_and_manifest(tmp_path):
+    counts = {"song/Actor_01/trial.csv": 2}
+    manifest = {"gaze_angle_clipped_count": 1}
+    path = tmp_path / "gaze_angle_corrections.csv"
+    header = "relative_path,frame,preclip_rad,postclip_rad\n"
+    record = "song/Actor_01/trial.csv,0,-0.003,0\n"
+    assert gaze_corrections(tmp_path, counts, {}) is None
+    with pytest.raises(FileNotFoundError):
+        gaze_corrections(tmp_path, counts, manifest)
+    path.write_text(header)
+    assert gaze_corrections(tmp_path, counts, {"gaze_angle_clipped_count": 0}) == []
+    for invalid in ("", record * 2, record.replace(",0,", ",2,"), record.replace("-", ""),
+                    record.replace("trial", "missing"), record.replace(",0\n", ",1\n")):
+        path.write_text(header + invalid)
+        with pytest.raises(ValueError, match="gaze correction|Gaze correction"):
+            gaze_corrections(tmp_path, counts, manifest)
+    path.write_text(header + record)
+    assert gaze_corrections(tmp_path, counts, manifest) == [
+        ("trial", "song", "Actor_01", 0, -0.003, 0.0)
+    ]
 
 
 @pytest.fixture
@@ -104,6 +127,10 @@ def test_workbook_from_reports(monkeypatch, tmp_path, descriptive_files):
         "estimated_date": "2026-12-02",
         "version": "test",
         "revision": "test",
+        "smoothing_date": "2026-12-03",
+        "smoothing_revision": "updated",
+        "smoothing_dirty": False,
+        "gaze_corrections": [("a", "speech", "Actor_01", 0, -0.002, 0.0)],
         "device": "CPU",
         "trials": trials,
         "stats": stats,
@@ -199,6 +226,12 @@ def test_workbook_from_reports(monkeypatch, tmp_path, descriptive_files):
         assert float(cell(1, "C40")) == 0.9  # One actor in this fixture
         assert cell(5, "C18") == "1665"
         assert cell(6, "N7") == "0"
+        assert cell(7, "C50", "f") == "COUNT(E52:E52)"
+        assert cell(7, "C50") == "1"
+        assert cell(7, "E50") == "10"
+        assert cell(7, "E52") == "0"
+        assert float(cell(7, "F52")) == -0.002
+        assert float(cell(7, "G52")) == 0.0
         assert cell(8, "N7", "f") == "J7-D7"
         assert float(cell(8, "N7")) == 1.25
         for i in [2, 3, 4, 6, 8]:

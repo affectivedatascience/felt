@@ -233,8 +233,14 @@ def summary(data):
     s.add(height=8)
     s.band("Data sources")
     s.note(
-        f"FELT v2 release started {data['date']} UTC with Py-Feat {data['version']} on {data['device']}. Source revision {data['revision']}."
+        f"FELT v2 release started {data['date']} UTC with Py-Feat {data['version']} on {data['device']}. Initial revision {data['revision']}."
     )
+    if data["gaze_corrections"] is not None:
+        dirty = " with local changes" if data["smoothing_dirty"] else ""
+        s.note(
+            f"Smoothing completed {data['smoothing_date']} UTC using revision {data['smoothing_revision']}{dirty}. "
+            "See Smoothing validation for gaze angle corrections."
+        )
     s.note(
         "Sources include the extraction audits, continuous statistics, frame counts, smoothing validation and decoded video checks."
     )
@@ -523,7 +529,7 @@ def smoothing(data):
     s.add(
         [
             None,
-            "All bounded features",
+            "AUs and blendshapes",
             *sums,
             Formula(f"H{r}/E{r}", c.clipped.sum() / c["values"].sum()),
             Formula(f"MAX(J{start}:J{r - 1})", c.undershoot.max()),
@@ -535,6 +541,27 @@ def smoothing(data):
     s.note(
         "The filter can move action unit and blendshape scores outside [0, 1]. The released scores are clipped to that interval."
     )
+    corrections = data["gaze_corrections"]
+    if corrections is not None:
+        s.add(height=8)
+        s.band("Gaze angle after filtering")
+        s.note(
+            "Negative gaze magnitudes are set to zero after filtering. Pitch and yaw retain their signs. Frame numbers start at zero."
+        )
+        first = len(s.rows) + 3
+        count = (
+            Formula(f"COUNT(E{first}:E{first + len(corrections) - 1})", len(corrections))
+            if corrections else 0
+        )
+        s.add(
+            [None, "Angles clipped", count, "Frames", int(data["trials"].frames.sum())],
+            "  i i",
+            "total",
+        )
+        if corrections:
+            s.headings([None, "Trial", "Channel", "Actor", "Frame", "Filtered (rad)", "Released (rad)"])
+            for i, row in enumerate(corrections):
+                s.add([None, *row], "    idd", stripe(i))
     return s
 
 

@@ -34,6 +34,7 @@ for parent in CODE_ROOT.parents:
 else:
     raise RuntimeError("Could not find code root containing utils/.")
 
+from tools.estimate_challis_cutoffs import git_provenance
 from utils.challis_smoothing import (  # noqa: E402
     ACTION_UNIT_COLUMNS,
     BLENDSHAPE_COLUMNS,
@@ -61,7 +62,7 @@ from utils.felt_paths import (  # noqa: E402
 DEFAULT_MASTER_PATH = CODE_ROOT.parents[1] / "config" / "master_cutoffs_v2.json"
 DEFAULT_QC_ROOT = OUTPUT_DIR / "qc" / "challis_smoothing"
 DEFAULT_LOG_FILE = LOG_DIR / "3_clean_signals.log"
-SMOOTHING_CHECKPOINT_SCHEMA_VERSION = 3
+SMOOTHING_CHECKPOINT_SCHEMA_VERSION = 4
 
 CLIPPING_FIELDS = (
     "relative_path",
@@ -361,6 +362,24 @@ def _load_checkpoint(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def clip_gaze_angle(dataframe: pd.DataFrame, relative_path: str) -> list[dict[str, Any]]:
+    """Floor filtered angular displacement at zero. Pitch and yaw remain signed."""
+    negative = dataframe["gaze_angle"] < 0
+    if not negative.any():
+        return []
+    corrections = [
+        {
+            "relative_path": relative_path,
+            "frame": int(frame),
+            "preclip_rad": float(angle),
+            "postclip_rad": 0.0,
+        }
+        for frame, angle in dataframe.loc[negative, ["frame", "gaze_angle"]].itertuples(index=False)
+    ]
+    dataframe.loc[negative, "gaze_angle"] = 0.0
+    return corrections
+
+
 def smooth_one_file(task: SmoothTask) -> SmoothResult:
     """Filter one CSV, write its output, and checkpoint its QC records."""
     started = time.perf_counter()
@@ -413,7 +432,7 @@ def smooth_one_file(task: SmoothTask) -> SmoothResult:
             for group, columns in GEOMETRIC_COLUMN_GROUPS.items()
         }
         requested_independent = _requested_independent_columns(task.config)
-        for family in set(requested_independent.values()):
+        for family in dict.fromkeys(requested_independent.values()):
             columns = [
                 column
                 for column, column_family in requested_independent.items()
@@ -433,6 +452,7 @@ def smooth_one_file(task: SmoothTask) -> SmoothResult:
             )
             dataframe.loc[:, columns] = filtered
 
+        gaze_corrections = clip_gaze_angle(dataframe, relative)
         metadata = _metadata(task.input_path, task.input_root)
         clipping_rows: list[dict[str, Any]] = []
         for column, family in requested_independent.items():
@@ -458,7 +478,7 @@ def smooth_one_file(task: SmoothTask) -> SmoothResult:
 
         validation_rows: list[dict[str, Any]] = []
         logical_groups: dict[str, Sequence[str]] = dict(GEOMETRIC_COLUMN_GROUPS)
-        for family in set(requested_independent.values()):
+        for family in dict.fromkeys(requested_independent.values()):
             logical_groups[family] = tuple(
                 column
                 for column, column_family in requested_independent.items()
@@ -505,6 +525,7 @@ def smooth_one_file(task: SmoothTask) -> SmoothResult:
                 "output_path": str(task.output_path.resolve()),
                 "output_sha256": output_sha256,
                 "clipping_rows": clipping_rows,
+                "gaze_angle_corrections": gaze_corrections,
                 "validation_rows": validation_rows,
             },
         )
@@ -571,12 +592,19 @@ def _write_csv(
 
 def aggregate_qc(results: Sequence[SmoothResult], qc_root: Path) -> dict[str, int]:
     clipping_rows: list[dict[str, Any]] = []
+    gaze_corrections: list[dict[str, Any]] = []
     validation_rows: list[dict[str, Any]] = []
     for result in results:
         checkpoint = _load_checkpoint(Path(result.checkpoint_path))
+        gaze_corrections.extend(checkpoint["gaze_angle_corrections"])
         clipping_rows.extend(checkpoint.get("clipping_rows", []))
         validation_rows.extend(checkpoint.get("validation_rows", []))
 
+    _write_csv(
+        qc_root / "gaze_angle_corrections.csv",
+        gaze_corrections,
+        ("relative_path", "frame", "preclip_rad", "postclip_rad"),
+    )
     _write_csv(qc_root / "clipping_by_file_column.csv", clipping_rows, CLIPPING_FIELDS)
     _write_csv(qc_root / "smoothing_validation.csv", validation_rows, VALIDATION_FIELDS)
     write_validation_plots(validation_rows, qc_root)
@@ -672,6 +700,7 @@ def aggregate_qc(results: Sequence[SmoothResult], qc_root: Path) -> dict[str, in
         "affected_file_count": affected_files,
         "affected_column_count": affected_columns,
         "clipped_value_count": clipped_values,
+        "gaze_angle_clipped_count": len(gaze_corrections),
     }
 
 
@@ -967,6 +996,7 @@ def main() -> None:
     elapsed = time.perf_counter() - started
     run_manifest = {
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        **git_provenance(),
         "input_root": str(input_root),
         "output_root": str(output_root),
         "master_cutoffs_path": str(master_path),
@@ -995,10 +1025,11 @@ def main() -> None:
     }
     write_json(qc_root / "smoothing_run_manifest.json", run_manifest)
     logging.info(
-        "Clipping QC: %d files, %d columns, %d values affected.",
+        "AU/blendshape clipping: %d files, %d columns, %d values. Gaze angles clipped to zero: %d.",
         clipping_totals["affected_file_count"],
         clipping_totals["affected_column_count"],
         clipping_totals["clipped_value_count"],
+        clipping_totals["gaze_angle_clipped_count"],
     )
     logging.info("Revised smoothing complete: %d files in %.2fs.", len(paths), elapsed)
     print(f"Smoothing complete. Outputs: {output_root}")

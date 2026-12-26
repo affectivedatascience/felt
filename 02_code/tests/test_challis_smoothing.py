@@ -395,6 +395,24 @@ class EndToEndSmoothingTests(unittest.TestCase):
                     require_content_match=True,
                 )
 
+    def test_gaze_floor_only_changes_negative_magnitudes(self) -> None:
+        module = load_clean_signals_module()
+        df = pd.DataFrame({
+            "frame": [6, 7, 8, 9],
+            "gaze_angle": [0.0, -0.0009, 1.2, -0.002],
+            "gaze_pitch": [-0.2, -0.1, 0.1, 0.3],
+            "gaze_yaw": [0.1, -0.1, 0.3, -0.2],
+        })
+        expected = df.copy()
+        expected["gaze_angle"] = [0.0, 0.0, 1.2, 0.0]
+        rows = module.clip_gaze_angle(df, "trial.csv")
+        pd.testing.assert_frame_equal(df, expected)
+        self.assertEqual(rows, [
+            {"relative_path": "trial.csv", "frame": 7, "preclip_rad": -0.0009, "postclip_rad": 0.0},
+            {"relative_path": "trial.csv", "frame": 9, "preclip_rad": -0.002, "postclip_rad": 0.0},
+        ])
+        self.assertEqual(module.clip_gaze_angle(df, "trial.csv"), [])
+
     def test_optional_scores_are_filtered_and_checkpointed(self) -> None:
         module = load_clean_signals_module()
         frame_count = 40
@@ -408,6 +426,9 @@ class EndToEndSmoothingTests(unittest.TestCase):
         ]
         for index, column in enumerate(geometric_columns):
             data[column] = index * 1e-3 + np.sin(phase + index * 1e-4)
+        # A nonnegative pulse yields negative lobes after zero-phase filtering.
+        data["gaze_angle"] = np.zeros(frame_count)
+        data["gaze_angle"][20] = 0.5
         bounded_columns = (*ACTION_UNIT_COLUMNS, *BLENDSHAPE_COLUMNS)
         for index, column in enumerate(bounded_columns):
             data[column] = 0.5 + 0.45 * np.sin(phase + index * 0.01)
@@ -450,6 +471,18 @@ class EndToEndSmoothingTests(unittest.TestCase):
             self.assertEqual(output.columns.tolist(), ["frame", *raw.columns[:-1]])
             np.testing.assert_array_equal(output["frame"], raw["frame"])
             checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+            with mock.patch.object(module, "write_validation_plots"):
+                totals = module.aggregate_qc([result], checkpoint_path.parent)
+            audit = pd.read_csv(checkpoint_path.parent / "gaze_angle_corrections.csv")
+
+        filtered = apply_zero_phase_filter(data["gaze_angle"][:, None], 4.0, 29.97, 2)[:, 0]
+        self.assertLess(filtered.min(), 0)
+        np.testing.assert_allclose(output["gaze_angle"], np.maximum(filtered, 0), atol=1e-14)
+        self.assertEqual(totals["gaze_angle_clipped_count"], len(audit))
+        self.assertEqual(audit.frame.tolist(), np.flatnonzero(filtered < 0).tolist())
+        np.testing.assert_allclose(audit.preclip_rad, filtered[filtered < 0], atol=1e-14)
+        self.assertTrue(audit.postclip_rad.eq(0).all())
+        self.assertEqual(len(checkpoint["gaze_angle_corrections"]), len(audit))
 
         self.assertTrue((output.loc[:, bounded_columns] >= 0.0).all().all())
         self.assertTrue((output.loc[:, bounded_columns] <= 1.0).all().all())

@@ -109,6 +109,37 @@ def scan_raw(root: Path, frame_counts: dict[str, int], content_digest: str) -> d
     return bounds
 
 
+def gaze_corrections(folder: Path, counts: dict[str, int], manifest: dict) -> list | None:
+    """Check the post-filter audit separately from raw gaze and bounded scores."""
+    path = folder / "gaze_angle_corrections.csv"
+    if "gaze_angle_clipped_count" not in manifest and not path.exists():
+        return None  # Older runs did not audit filtered gaze displacement.
+    rows = []
+    seen = set()
+    with path.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != ["relative_path", "frame", "preclip_rad", "postclip_rad"]:
+            raise ValueError("Unexpected gaze correction audit columns")
+        for row in reader:
+            name, frame = row["relative_path"], int(row["frame"])
+            before, after = float(row["preclip_rad"]), float(row["postclip_rad"])
+            if (
+                name not in counts
+                or not 0 <= frame < counts[name]
+                or (name, frame) in seen
+                or not math.isfinite(before)
+                or before >= 0
+                or after != 0
+            ):
+                raise ValueError(f"Invalid gaze correction for {name} frame {frame}")
+            seen.add((name, frame))
+            channel, actor, filename = name.split("/")
+            rows.append((Path(filename).stem, channel, actor, frame, before, after))
+    if len(rows) != manifest.get("gaze_angle_clipped_count"):
+        raise ValueError("Gaze correction count disagrees with smoothing manifest")
+    return rows
+
+
 def read_release(root: Path, estimation: Path, applied: Path) -> dict:
     qc = root / "qc"
     pre = qc / "pyfeat_v2_pre_correction"
@@ -162,6 +193,7 @@ def read_release(root: Path, estimation: Path, applied: Path) -> dict:
             if pooled.at[key] != value:
                 raise ValueError(f"Estimated median for {key} differs from estimator record")
     counts = {f"{t.channel}/{t.actor}/{t.stem}.csv": t.frames for t in trials.itertuples()}
+    corrections = gaze_corrections(smooth, counts, manifest)
     bounds = scan_raw(root / "01_raw_motion", counts, calibration["content_manifest_digest"])
     timing = read_json(root / "logs/release_timing.json")
     return {
@@ -174,6 +206,10 @@ def read_release(root: Path, estimation: Path, applied: Path) -> dict:
         "bounds": bounds,
         "validation": validation,
         "clipping": clipping,
+        "gaze_corrections": corrections,
+        "smoothing_date": manifest["created_at_utc"][:10],
+        "smoothing_revision": (manifest.get("git_revision") or "unavailable")[:12],
+        "smoothing_dirty": manifest.get("git_worktree_dirty"),
         "cutoffs": cutoffs,
         "geometry_columns": {k: len(v) for k, v in GEOMETRIC_COLUMN_GROUPS.items()},
         "date": timing["started_utc"][:10],
