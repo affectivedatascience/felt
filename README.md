@@ -9,8 +9,9 @@ This repository contains the generators, tests, documentation and versioned inpu
 ## Reproduce the dataset
 
 **Apple Silicon** users can follow the [macOS setup and four-trial pilot](docs/MACOS.md).
-Use native Python 3.12 and Homebrew `ffmpeg@8`. Existing RAVDESS originals
-in numeric actor directories can be read in place with `--input-root`.
+Use native Python 3.12 and run `brew install uv ffmpeg@8 libomp` to install the
+macOS prerequisites. Existing RAVDESS originals in numeric actor directories
+can be read in place with `--input-root`.
 
 Run from the repository root with `uv`, Git, FFmpeg and `ffprobe` installed. Use Python 3.12 on Apple Silicon, as shown below. On Windows use `--python 3.11` for the tested CUDA environment. TorchCodec on Windows requires a **shared FFmpeg 4–8** installation. Set `FFMPEG_DIR` to the directory containing `ffmpeg.exe`, `ffprobe.exe` and `avcodec-*.dll`, or supply it with `--ffmpeg-bin`. See [environment troubleshooting](TROUBLESHOOTING.md).
 

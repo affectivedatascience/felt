@@ -5,8 +5,11 @@ The locked PyTorch, TorchVision and TorchCodec wheels come from PyPI on macOS
 and the CUDA 13.0 index on Windows. Use Python 3.12 for the locked NumPy and
 SciPy wheels. Python 3.11 also has wheels for these packages.
 
+Py-Feat uses XGBoost, which requires the OpenMP runtime provided by
+Homebrew's `libomp` package.
+
 ```sh
-brew install uv ffmpeg@8
+brew install uv ffmpeg@8 libomp
 uv sync --project 02_code --frozen --python 3.12
 uv run --project 02_code --frozen python -m pytest 02_code/tests -q -p no:cacheprovider -o pythonpath=src
 ```
