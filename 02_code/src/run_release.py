@@ -75,6 +75,19 @@ def release_commands(
             ["4_generate_visualizations.py", "--dry-run", "--workers", str(render_workers)],
             ["4_generate_visualizations.py", "--workers", str(render_workers)],
             ["tools/qc_visualization_outputs.py", "--workers", str(video_qc_workers)],
+        ]
+        if not stems:
+            # Compare this run's estimates with the cutoffs already applied.
+            # Manuscript files stay separate from the dataset archives.
+            commands += [
+                ["tools/estimate_challis_cutoffs.py", "--input-root", str(root / "01_raw_motion"),
+                 "--qc-root", str(qc / "cutoff_estimation"),
+                 "--log-file", str(root / "logs" / "supplemental_cutoffs.log"),
+                 "--include-action-units", "--include-blendshapes", "--corpus-type", "full",
+                 "--workers", str(smoothing_workers)],
+                ["tools/generate_supplemental_qc.py", "--output-root", str(root)],
+            ]
+        commands += [
             ["5_package_release.py", "--dry-run", *selection],
             ["5_package_release.py", *selection],
         ]

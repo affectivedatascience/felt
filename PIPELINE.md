@@ -17,9 +17,13 @@ preparation when using existing MP4s.
 
 ```powershell
 cd 02_code
-uv sync --frozen
+uv sync --frozen --python 3.12
 uv run python -m pytest -q -p no:cacheprovider -o pythonpath=src
 ```
+
+The commands above select the Mac reference Python. For the tested Windows
+environment select `--python 3.11` at sync time. The [full Mac example](docs/MACOS.md#run-and-verify-the-full-corpus)
+uses the timed runner to reproduce the reference settings.
 
 ## 2. Prepare and validate inputs
 
@@ -35,6 +39,11 @@ already in `01_data/00_downloads/ravdess/`. The dry run should select 2,452
 tasks.
 
 ## 3. Extract raw motion
+
+The manual example below uses Windows CUDA. On Apple Silicon, replace
+`--device cuda` with `--device mps` for the reference build. For CPU or MPS
+add `--allow-complete` to both repair commands in step 5 so a valid fresh
+detection at the reviewed frame is retained.
 
 ```powershell
 uv run python src/1_extract_raw_tracking.py `
@@ -105,7 +114,10 @@ and the exact coordinate bounds.
 uv run python src/3_clean_signals.py --workers 12
 ```
 
-Expected: 2,452 smoothed CSVs and no rows in `smoothing_errors.csv`.
+Expect 2,452 smoothed CSVs and no error rows in `smoothing_errors.csv`.
+Stage 3 writes the score clipping summaries and a separate
+`qc/challis_smoothing/gaze_angle_corrections.csv` audit. The Mac reference
+build clipped one negative gaze magnitude to zero.
 
 ## 7. Generate and validate videos
 
@@ -118,6 +130,15 @@ uv run python src/tools/qc_visualization_outputs.py --workers 16
 
 Expected: 2,452 complete trials, zero pending trials, and 17,164 MP4s.
 
+## Generate the manuscript workbook on a full timed run
+
+After video QC the full runner estimates cutoff distributions and creates
+`05_supplemental/Supplemental_3_QC.xlsx`. The workbook uses the timing
+record from `run_release.py`. For an existing timed run, follow the
+[standalone commands](README.md#generate-supplemental-3) from the repository
+root. Submit the generated workbook separately with the manuscript. The
+following packaging step handles only the dataset.
+
 ## 8. Package the release
 
 ```powershell
@@ -126,6 +147,14 @@ uv run python src/5_package_release.py
 ```
 
 Release files are written to `01_data/02_output/04_release_archives/`.
+
+The dry run checks the QC evidence and source inventories. During packaging,
+stage 5 checks the contents of each ZIP against the source files, including
+when filenames and sizes are unchanged. If an archive is stale, first verify
+that the sources and QC belong to the intended run. Then use
+`uv run python src/5_package_release.py --overwrite` to rebuild all three
+ZIPs and refresh the manifest and checksums. Regenerate any optional
+`paper_qc.zip` after this step so its embedded checksums match.
 
 Optional separate speech/song motion archives use the same QC evidence:
 

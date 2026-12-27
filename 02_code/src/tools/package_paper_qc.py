@@ -47,6 +47,10 @@ def package(root: Path) -> Path:
         "challis_smoothing": ("smoothing_errors.csv", "smoothing_validation.csv", "clipping_summary.csv"),
     }
     paths = [qc / folder / name for folder, names in reports.items() for name in names]
+    smoothing = qc / "challis_smoothing"
+    smooth_manifest = json.loads((smoothing / "smoothing_run_manifest.json").read_text(encoding="utf-8"))
+    if "gaze_angle_clipped_count" in smooth_manifest:
+        paths.append(smoothing / "gaze_angle_corrections.csv")
     paths += [
         qc / "missing_value_correction_audit.csv", qc / "visualization_outputs_summary.json",
         release / "release_manifest.json", release / "SHA256SUMS.txt",

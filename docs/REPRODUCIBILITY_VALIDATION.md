@@ -1,6 +1,38 @@
 # FELT v2 reproducibility validation
 
-## December 2026 raw-corpus reproduction
+## Apple Silicon reference release, December 25–26, 2026 (UTC)
+
+The MPS build at `8c6e120` completed all 24 commands in 28,515.037 seconds.
+It selected 2,452 audiovisual trials from 4,904 originals. All 299,854 rows
+matched decoded source frames. The pre-correction audit recorded one failed
+detection at frame 36 of Actor 10's song trial. After the reviewed repair
+there were no missing or infinite cells. All 78 pooled cutoff estimates
+matched the values used for smoothing. All seven views passed video QC for
+each trial, covering 17,164 videos.
+
+The follow-up smoothing run at `3e27f02` verified the raw calibration
+content and processed all 2,452 files without reusing checkpoints. Comparing
+the smoothed outputs byte by byte identified one changed value. The gaze
+magnitude at frame 73 of `speech/Actor_13/01-01-02-02-02-01-13.csv` went
+from −0.00093523 radians to zero. The AU and blendshape clipping count
+remained 446,643. The raw and video archives retained their original hashes.
+The corrected smoothed ZIP, release metadata, QC bundle and workbook were
+regenerated separately from the initial timed run.
+
+See the [reference commands](MACOS.md#run-and-verify-the-full-corpus) and
+[processing methods](DATASET_PROCESSING_WRITEUP.md) for settings, counts
+and interpretation. The earlier Windows and September runs below use
+historical settings.
+
+## Windows CUDA reproduction, December 19, 2026
+
+This earlier build ran on Windows 11 Home 26H2 (build 26300.10251) with an
+AMD Ryzen 7 9700X (8 cores, 16 threads), 31.16 GiB of OS-visible RAM and
+an NVIDIA GeForce RTX 5070 Ti (16,303 MiB VRAM, driver 617.42). It used
+Python 3.11.15, uv 0.13.7, Py-Feat 2.0.3, PyTorch 2.13.0+cu130,
+TorchCodec 0.14.0+cu130 and shared FFmpeg 8.0.1. The
+[timing record](RELEASE_RUN_20261219.md) includes the interrupted render
+and subsequent restart with eight workers.
 
 On December 19, a fresh CUDA extraction from the restored MP4s wrote all
 2,452 CSVs in 7,963.751 seconds with batch size one and one file-level worker.
@@ -18,7 +50,7 @@ matched **2,452 of 2,452 files**. The extraction revision was `c9d75c1` and
 the resumed frame audit used `506f3fa`.
 
 All 36 overall gate and diagnostic rows in the fresh raw QC summary matched
-the [reference table](REFERENCE_RAW_QC_COUNTS.csv). The failures table
+the November 2026 reference counts. See [how to regenerate the table](RAW_MOTION_QC.md#reproduce-the-reports). The failures table
 contained only its header. Smoothing wrote 2,452 CSVs with zero checkpoint
 reuses and zero error rows. The command took 83.670 seconds, including launch
 and preflight. Its internal timer recorded 81.430 seconds for filtering and

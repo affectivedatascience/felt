@@ -5,12 +5,13 @@
 Run from `02_code/`:
 
 ```powershell
-uv sync --frozen
+uv sync --frozen --python 3.12
 uv run python -m pytest -q -p no:cacheprovider -o pythonpath=src
 ```
 
-Use `uv sync --frozen --python 3.12` if uv chooses 3.13. The locked NumPy and SciPy versions have wheels for 3.11 and 3.12. `--frozen`
-prevents an unnoticed dependency resolution from changing `uv.lock`.
+Use Python 3.12 for the Mac reference build or `--python 3.11` for the tested
+Windows setup. The locked NumPy and SciPy versions have wheels for both.
+`--frozen` keeps `uv.lock` unchanged.
 
 ## CUDA, MPS and CPU extraction
 
@@ -99,6 +100,16 @@ This is not the same as duplicate frame rows. The v2 acceptance gate requires
 zero duplicate-frame files; it records identity fragmentation as a tracker
 diagnostic. Do not apply the historical 0.6.2 multi-face removal manifest.
 
+## Saving Supplemental 3 to an external drive
+
+The workbook generator writes a complete temporary file in the destination
+folder. It supports volumes without hard links. If saving fails, check free
+space and write access, then close any open copy in Excel. Existing workbooks
+are protected by default. Use `--output` to choose a different path or
+`--overwrite` to replace the file deliberately. See the [standalone
+workbook commands](README.md#generate-supplemental-3) to resume a full run
+after the cutoff audit.
+
 ## Stage 5 refuses to package
 
 Packaging requires four default JSON evidence files:
@@ -108,14 +119,17 @@ Packaging requires four default JSON evidence files:
 - `qc/challis_smoothing/smoothing_run_manifest.json`; and
 - `qc/visualization_outputs_summary.json`.
 
-Run the corresponding commands in `PIPELINE.md`. Stage 5 also requires exact
-counts and non-empty files. An existing archive is verified and retained; pass
-`--overwrite` only when deliberately rebuilding it.
+Run the corresponding commands in [the pipeline guide](PIPELINE.md).
+Stage 5 checks counts, non-empty files and ZIP contents. A ZIP can pass
+its internal integrity check even if a source file changed. If the content
+digests differ, packaging stops before writing new checksums. Confirm the
+input, output and QC paths, then use `--overwrite` on the packaging command
+to rebuild from the intended sources. This also applies to channel exports.
 
 ## Disk and runtime planning
 
 The current uncompressed outputs are approximately 6.46 GiB raw CSVs,
-10.46 GiB smoothed CSVs, and 11.17 GiB canonical MP4s. Building release ZIPs
+10.46 GiB smoothed CSVs, and 10.71 GiB canonical MP4s. Building release ZIPs
 requires additional space roughly equal to their final archive sizes, plus
 temporary space for the archive currently being written. Keep protected
 backups outside the working output tree.

@@ -20,6 +20,32 @@ def test_qc_reaudit_uses_a_separate_frame_report(tmp_path: Path) -> None:
     assert ["4_generate_visualizations.py", "--workers", "3"] in release_commands(tmp_path, False, "cpu", 3)
 
 
+@pytest.mark.parametrize("device", ["cpu", "cuda", "mps"])
+def test_full_run_builds_supplement_from_same_release_after_video_qc(tmp_path, device):
+    root = tmp_path / "full run"
+    commands = release_commands(root, False, device, smoothing_workers=3)
+    stages = [cmd[0] for cmd in commands]
+    estimator = "tools/estimate_challis_cutoffs.py"
+    workbook = "tools/generate_supplemental_qc.py"
+    assert stages.count(estimator) == stages.count(workbook) == 1
+    assert stages.index("2_fill_missing_values.py") < stages.index(estimator) < stages.index(workbook)
+    assert stages.index("tools/qc_visualization_outputs.py") < stages.index(workbook)
+    audit = commands[stages.index(estimator)]
+    assert audit[audit.index("--input-root") + 1] == str(root / "01_raw_motion")
+    assert audit[audit.index("--qc-root") + 1] == str(root / "qc/cutoff_estimation")
+    assert audit[audit.index("--workers") + 1] == "3"
+    assert {"--include-action-units", "--include-blendshapes"} <= set(audit)
+    assert commands[stages.index(workbook)] == [workbook, "--output-root", str(root)]
+    assert not root.exists()
+
+
+def test_subset_and_post_correction_audit_do_not_generate_manuscript_material(tmp_path):
+    subset = release_commands(tmp_path, False, "cpu", stems=("01-01-01-01-01-01-01",))
+    audit = release_commands(tmp_path, True, "mps")
+    for command in subset + audit:
+        assert command[0] not in {"tools/estimate_challis_cutoffs.py", "tools/generate_supplemental_qc.py"}
+
+
 def test_share_bundle_requires_completed_evidence_and_is_atomic(tmp_path: Path) -> None:
     logs = tmp_path / "logs"
     logs.mkdir()

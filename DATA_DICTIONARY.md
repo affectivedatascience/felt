@@ -59,6 +59,13 @@ not automatically invalid.
 | `gaze_pitch`, `gaze_yaw` | 2 | Gaze angles in radians. | Yes, shared gaze cutoff |
 | `gaze_angle` | 1 | Scalar angular gaze displacement in radians. | Yes, shared gaze cutoff |
 
+The three gaze signals are filtered independently. The smoothed magnitude
+can therefore differ from a magnitude computed from smoothed pitch and yaw.
+After filtering, stage 3 sets negative `gaze_angle` values to zero. Pitch and
+yaw retain their signs. The audit in `qc/challis_smoothing/gaze_angle_corrections.csv`
+records the trial, zero-based frame and values before and after clipping in
+radians. These corrections are separate from AU and blendshape clipping.
+
 Coordinate signs follow Py-Feat/Detectorv2 conventions. Consumers should not
 reinterpret model-space translation as millimetres without an external
 calibration.

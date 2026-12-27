@@ -1,4 +1,4 @@
-# Challis Cutoff Estimation and Smoothing Plan
+# Challis cutoff estimation and smoothing
 
 ## Status and scope
 
@@ -21,6 +21,15 @@ The goals are to:
    stage; and
 5. preserve complete provenance and QC records for estimation, filtering, and
    bounded-value clipping.
+
+The current [approved configuration](../02_code/config/master_cutoffs_v2.json)
+uses the December 2026 full-corpus Mac calibration on every platform.
+The mesh and landmark cutoffs are 5.00 Hz. The full runner applies the
+approved cutoffs during smoothing, then estimates cutoffs from the corrected
+raw data after video QC. This second calculation supplies Supplemental 3.
+See the [reference methods and findings](DATASET_PROCESSING_WRITEUP.md)
+and [timed build commands](MACOS.md#run-and-verify-the-full-corpus).
+The dated account below describes the earlier calibration.
 
 Implementation status (2026-08-19):
 
@@ -78,9 +87,8 @@ References:
   for processing non-stationary signals*. Journal of Biomechanics, 101, 109619.
   <https://doi.org/10.1016/j.jbiomech.2020.109619>
 
-The Davis and Challis segment-specific extension is not part of this
-implementation. FELT will use fixed master cutoffs for dataset consistency. The
-extension may be considered later as a sensitivity analysis.
+FELT applies fixed master cutoffs across the dataset. Segment-specific
+filtering remains an option for a separate sensitivity analysis.
 
 ## Decisions
 
@@ -93,18 +101,15 @@ Previous FELT QC confirmed that the current `01_raw_motion` dataset has:
 - no `FaceScore == 0` rows; and
 - the expected one-row-per-frame structure after multi-face QC.
 
-The estimator and smoother will treat these properties as required preconditions.
-They will recheck them before processing and fail with a clear file-level error
-if a future input violates them. They will not interpolate, mask, or silently
-fill data.
+The estimator and smoother recheck their input requirements and report
+file-level errors. The reviewed repair is a separate step before smoothing.
 
 ### Calibration corpus
 
-The preferred calibration corpus is the complete raw-motion dataset (currently
-2,452 CSV files), rather than the 613-file development subset. This removes the
-subset's fixed statement-01/repetition-01 limitation and includes all actors,
-channels, emotions, intensities, statements, and repetitions available in
-RAVDESS.
+The Mac calibration used all 2,452 corrected raw CSV files, covering
+all actors, channels, emotions, intensities, statements and repetitions.
+The earlier 613-file development subset covered only statement 01 and
+repetition 01.
 
 Before the full run, benchmark a small configurable number of files and report:
 
@@ -230,13 +235,14 @@ minimum, maximum, and search-boundary count.
 
 ## Master cutoff artifact
 
-Write a versioned JSON artifact containing:
+The estimator writes a run-specific `master_cutoffs.json` for QC. Its
+metadata includes the following fields.
 
 - schema and procedure version;
 - creation timestamp;
 - input root and corpus type (`full` or `subset`);
 - input file count and a deterministic manifest digest;
-- sampling-frequency validation results;
+- configured sampling frequency and its source,
 - filter order and zero-phase cutoff convention;
 - cutoff grid and autocorrelation-lag settings;
 - enabled optional families;
@@ -245,20 +251,24 @@ Write a versioned JSON artifact containing:
 - code revision when available; and
 - paths to detailed QC artifacts.
 
-The smoothing stage must consume this file rather than duplicating cutoff
-constants in source code. It must reject incompatible or incomplete artifacts.
+For release smoothing, stage 3 reads the approved, portable
+`02_code/config/master_cutoffs_v2.json`. This file preserves the settings
+and calibration digests. A new cutoff audit leaves it unchanged.
 
 ## Final smoothing and clipping
 
-For every raw CSV:
+Stage 3 processes each raw CSV in this order.
 
-1. validate schema, timing, continuity, and finite values;
-2. copy all columns unchanged;
-3. filter each enabled group with its master cutoff;
-4. optionally filter each enabled AU/blendshape with its independent cutoff;
-5. clip enabled bounded scores to `[0, 1]` only after final filtering;
-6. write the smoothed CSV to a separate output tree; and
-7. record file-level processing and clipping QC.
+1. Check frame continuity and required numeric signals.
+2. Verify and remove the redundant saved index and put `frame` first.
+3. Filter the geometric trajectories with each family's approved cutoff.
+4. Filter each enabled AU and blendshape with its own approved cutoff.
+5. Set negative filtered `gaze_angle` values to zero, retaining signed gaze
+   pitch and yaw. Clip filtered AU and blendshape scores to `[0, 1]`.
+6. Compare the final trajectories with their raw counterparts and write the
+   smoothed CSV to a separate output tree.
+7. Record validation and clipping QC. The separate gaze audit lists the
+   trial, zero-based frame and angle in radians before and after clipping.
 
 Clipping must never occur during cutoff estimation because it would change the
 residual-autocorrelation objective. For final application, record at least:
@@ -290,7 +300,7 @@ calculate:
 - correlation;
 - variance ratio;
 - first-difference RMS ratio;
-- high-frequency power reduction;
+- ratio of smoothed to raw power above 10 Hz (sensitive to clip endpoints),
 - peak amplitude change; and
 - edge-versus-interior error summaries to expose padding artifacts.
 
@@ -302,7 +312,10 @@ Segment-specific filtering from Davis and Challis (2020) is intentionally out
 of scope. Nonstationarity is addressed here through stratified summaries and
 peak-preservation validation while retaining fixed master cutoffs.
 
-## Implementation plan
+## Original implementation plan
+
+This section records the development plan for the first calibration.
+Use the [current commands](#commands) below for a new run.
 
 ### 1. Shared filtering and schema utilities
 
@@ -395,7 +408,7 @@ master cutoff artifact and validation report have been reviewed.
 From `02_code/`, run the test suite:
 
 ```text
-uv run python -B -m unittest discover -s tests -v
+uv run python -B -m pytest -q -p no:cacheprovider -o pythonpath=src tests
 ```
 
 Benchmark 25 full-corpus files without creating an official master artifact:
@@ -425,45 +438,49 @@ Apply the tracked, approved FELT v2 artifact to the verified raw corpus:
 uv run python -B src/3_clean_signals.py --workers 2
 ```
 
-The default artifact is `config/master_cutoffs_v2.json`. The stage validates
-the complete raw corpus using path-independent size and content digests. For a
-diagnostic derivative only, either score family can be left raw with:
+The default artifact is `config/master_cutoffs_v2.json`. By default the stage
+checks the trial count and relative path inventory. To verify exact
+calibration file sizes and contents, add `--require-calibration-content-match`.
+For a diagnostic derivative only, either score family can be left raw.
 
 ```text
 --no-filter-action-units --no-filter-blendshapes
 ```
 
-## Planned output layout
+## Full timed run layout
+
+The timed runner keeps the independent cutoff audit separate from stage 3.
+The standalone estimator defaults to `qc/challis_smoothing/`. Use the
+[standalone audit command](../README.md#generate-supplemental-3) to supply
+the workbook generator with the timed runner's paths.
 
 ```text
-01_data/02_output/
+<output-root>/
 ├── 01_raw_motion/
-├── 01_raw_motion_subset/
 ├── 02_smoothed_motion/
 ├── logs/
-│   ├── challis_cutoff_estimation.log
+│   ├── supplemental_cutoffs.log
 │   └── 3_clean_signals.log
 └── qc/
+    ├── cutoff_estimation/
+    │   ├── benchmark.json
+    │   ├── master_cutoffs.json
+    │   ├── column_cutoff_estimates.csv.gz
+    │   ├── video_cutoff_estimates.csv
+    │   ├── cutoff_summary.csv
+    │   ├── cutoff_stratified_summary.csv
+    │   ├── invalid_estimates.csv
+    │   ├── estimation_errors.csv
+    │   ├── checkpoints/
+    │   └── plots/
     └── challis_smoothing/
-        ├── benchmark.json
-        ├── master_cutoffs.json
-        ├── column_cutoff_estimates.csv.gz
-        ├── video_cutoff_estimates.csv
-        ├── cutoff_summary.csv
-        ├── cutoff_stratified_summary.csv
-        ├── invalid_estimates.csv
-        ├── estimation_errors.csv
         ├── smoothing_validation.csv
         ├── clipping_by_file_column.csv
         ├── clipping_summary.csv
         ├── clipping_stratified_summary.csv
+        ├── gaze_angle_corrections.csv
         ├── smoothing_errors.csv
         ├── smoothing_run_manifest.json
-        ├── checkpoints/
         ├── smoothing_checkpoints/
         └── plots/
 ```
-
-Large detailed tables may be compressed CSV files to avoid adding another
-storage-format dependency. Filenames and schemas should be versioned before the
-first full run so future reruns remain comparable.

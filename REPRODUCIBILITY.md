@@ -45,8 +45,18 @@ and Git revision.
   and blendshape cutoffs plus calibration-corpus provenance.
 - `02_code/uv.lock` resolves the Python dependency graph.
 
-Normal release production consumes these artifacts. It does not re-estimate
-cutoffs or reuse the historical Py-Feat 0.6.2 multi-face decisions.
+The current profile uses the December 2026 Apple Silicon MPS calibration
+from 2,452 corrected recordings. The mesh and 68-point landmarks both use
+5.00 Hz on all devices. The August calibration used 3.75 Hz for both families
+and remains in the Git history. The configuration records the calibration
+input digests, extraction revision and estimator revision.
+
+The smoothing stage uses the approved settings above. After video QC, the
+full runner independently estimates cutoffs from the corrected raw tracking
+data for comparison in [Supplemental 3](README.md#generate-supplemental-3).
+This audit leaves the applied settings unchanged. Keep the generated reports
+and manuscript files with the build under `01_data/` or outside the checkout.
+The workbook records the source revision, dates and device for each run.
 
 ## Expected corpus and output contract
 
@@ -62,6 +72,7 @@ cutoffs or reuse the historical Py-Feat 0.6.2 multi-face decisions.
 | Canonical views | 7 |
 | MP4s per view | 2,452 |
 | Total canonical MP4s | 17,164 |
+| Full-run QC supplement | One eight-sheet XLSX workbook |
 
 Released CSV source references use `Actor_XX/filename.mp4`, not extraction-host
 absolute paths. The 2026-09-06 cleanup migrated this metadata token in the
@@ -107,7 +118,8 @@ source payloads used by the packager.
 
 ## Current verified evidence
 
-The normalized post-correction audit reports:
+The [Apple Silicon reference run](docs/REPRODUCIBILITY_VALIDATION.md)
+passed the post-correction checks.
 
 - 2,452 files and 299,854 rows;
 - zero schema or required-column failures;
@@ -121,18 +133,22 @@ single output row; this is recorded as a model/tracker diagnostic rather than a
 multiple-face correction list. The 24-file multi-face review and 125 removed
 rows belong only to the historical Py-Feat 0.6.2 dataset under `062/`.
 
-The September 2026 smoothing checkpoint signature was
-`abc92430897d564c9fc027431d7f283cae11fa731016996dbd50dcf1bac973e0`.
-The current checkpoint signature is
-`b435034bf3cf80b541c9695af3e966d026e75be1f9d6400967bc3f907b9c7686`,
-which includes the revised smoothed CSV layout. Old
-checkpoints require regeneration with stage 3's `--overwrite` option when
-using an existing tree. The approved filter cutoffs are the same.
-The current video inventory contains 17,164 non-empty MP4s, exactly 2,452 for
-each canonical view. `qc_visualization_outputs.py` performs the independent
-decoded-frame and stream-property acceptance audit, and stage 5 enforces the
-passing QC summaries and inventory again before packaging. The 2026-09-06
-full decode audit passed all 17,164 files.
+The corrected smoothing run at `3e27f02` used version 4 checkpoints and
+the signature `273473a160787689997cc24fb510dcc349796e5b906474ee777aeb1713a899f9`.
+Check the configuration signature, revision and gaze correction count in
+`qc/challis_smoothing/smoothing_run_manifest.json`. The original release
+timing at `8c6e120` covers the initial run only. Supplemental 3 identifies
+both revisions. For new builds, stage 3 sets any negative smoothed gaze
+magnitude to zero before validation.
+
+Regenerate outdated checkpoints with stage 3's `--overwrite` option. Changes
+to the approved cutoffs also require fresh videos and video QC. Refresh the
+workbook and rebuild affected archives before sharing the outputs.
+
+The Mac run passed the independent decoded-frame and stream checks for
+all 17,164 MP4s, exactly 2,452 per view. Stage 5 requires the passing QC
+summaries and inventory. It checks ZIP member names, CRCs and SHA-256
+content digests against the current source files before reusing any archive.
 
 ## Reproducibility limits
 
