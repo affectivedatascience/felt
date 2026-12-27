@@ -22,15 +22,16 @@ to set up the macOS library search path before importing Py-Feat.
 
 ## Check the originals with a small run
 
-Point `input` at the parent of `01/` through `24/` or `Actor_01/` through
-`Actor_24/`. No preparation, copies or links are necessary. Each actor must
+The examples use the [RAVDESS downloader](../README.md#reproduce-the-dataset)
+location. For existing videos, set `input` to the parent of `01/` through
+`24/` or `Actor_01/` through `Actor_24/`. Each actor must
 have only one of those two folder names. The runner reads the complete MP4
 inventory, ignores WAV files, and selects full audiovisual speech and song
 trials. Output paths and the CSV `input` field always use `Actor_XX` names.
 Use a fresh output directory outside the originals.
 
 ```sh
-input="$HOME/dev/research/Projects/RAVDESS/database/video"
+input="01_data/01_input"
 pilot="01_data/cpu_pilot"
 uv run --project 02_code --frozen python 02_code/src/run_release.py \
   --input-root "$input" --output-root "$pilot" --device cpu \
@@ -85,21 +86,27 @@ frame, schema, coverage and video checks.
 
 ## Run and verify the full corpus
 
-After a successful pilot, omit all `--stem` arguments. Use `--plan` first to
-inspect the commands. This example uses MPS and keeps the Mac awake during
-processing. Keep the lid open and allow space for both outputs and ZIPs.
+After a successful pilot, omit all `--stem` arguments. These settings
+reproduce the December 2026 reference run on MPS. Use a new output
+directory. The first command previews the stages and the second runs them
+while keeping the Mac awake. Keep the lid open and allow room for the ZIPs.
 
-```sh
-output="01_data/macos_release"
-caffeinate -i uv run --project 02_code --frozen python 02_code/src/run_release.py \
-  --input-root "$input" --output-root "$output" --device mps --tracking-workers 1 \
-  --render-workers 8
+```zsh
+input="01_data/01_input"  # Change this for an existing collection.
+output="01_data/release_run"
+args=(--input-root "$input" --output-root "$output" --device mps --tracking-workers 1
+  --batch-size 1 --pyfeat-num-workers 0 --frame-workers 8 --smoothing-workers 12
+  --render-workers 8 --video-qc-workers 16)
+uv run --project 02_code --frozen python 02_code/src/run_release.py "${args[@]}" --plan
+caffeinate -i uv run --project 02_code --frozen python 02_code/src/run_release.py "${args[@]}"
 uv run --project 02_code --frozen python 02_code/src/tools/package_paper_qc.py --output-root "$output"
 (cd "$output/04_release_archives" && shasum -a 256 -c SHA256SUMS.txt)
 ```
 
 The full release requires 2,452 trials, 299,854 rows, the approved smoothing
-path inventory and 17,164 decoded videos. The runner stops on a failed stage.
+path inventory and 17,164 decoded videos. A full run also writes
+`05_supplemental/Supplemental_3_QC.xlsx` before packaging. The checksums
+cover the three dataset ZIPs. The runner stops on a failed stage.
 For manual recovery, set `FELT_INPUT_DIR` and `FELT_OUTPUT_DIR` to the same
 absolute paths and follow [the numbered stages](../PIPELINE.md). Tracking
 skips completed CSVs, smoothing reuses matching checkpoints and rendering

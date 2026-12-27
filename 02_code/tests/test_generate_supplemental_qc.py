@@ -17,7 +17,7 @@ from tools.supplemental_data import (
     scan_raw,
 )
 from utils.challis_smoothing import GEOMETRIC_COLUMN_GROUPS
-from utils.qc_workbook import NS, Sheet, save_workbook
+from utils.qc_workbook import Formula, NS, Sheet, save_workbook
 from utils.supplemental_smoothing import FAMILIES, METRICS
 
 
@@ -102,6 +102,28 @@ def test_duplicate_metric_rejected(tmp_path, descriptive_files):
     df.to_csv(path, index=False)
     with pytest.raises(ValueError, match="duplicate"):
         describe(tmp_path, descriptive_files)
+
+
+def number_format(xml, sheet, address):
+    cell = xml[f"xl/worksheets/sheet{sheet}.xml"].find(f".//{{*}}c[@r='{address}']")
+    styles = xml["xl/styles.xml"]
+    index = styles.find("{*}cellXfs")[int(cell.get("s"))].get("numFmtId")
+    return styles.find(f"{{*}}numFmts/{{*}}numFmt[@numFmtId='{index}']").get("formatCode")
+
+
+def test_small_measurements_stay_numeric_and_visible(tmp_path):
+    sheet = Sheet("Scores", [17] * 5)
+    sheet.add([1.55e-10, -1.27e-10, 0, 0.001, Formula("A1", 1.55e-10)], "dvdvd")
+    path = tmp_path / "tiny.xlsx"
+    save_workbook([sheet], path)
+    with ZipFile(path) as z:
+        xml = {name: ET.fromstring(z.read(name)) for name in z.namelist()}
+    for address, expected in [("A1", 1.55e-10), ("B1", -1.27e-10), ("E1", 1.55e-10)]:
+        cell = xml["xl/worksheets/sheet1.xml"].find(f".//{{*}}c[@r='{address}']")
+        assert float(cell.findtext("{*}v")) == expected
+        assert "E+" in number_format(xml, 1, address)
+    assert number_format(xml, 1, "C1") == "0.00000000"
+    assert number_format(xml, 1, "D1") == "0.000000"
 
 
 def test_workbook_from_reports(monkeypatch, tmp_path, descriptive_files):
@@ -234,6 +256,12 @@ def test_workbook_from_reports(monkeypatch, tmp_path, descriptive_files):
         assert float(cell(7, "G52")) == 0.0
         assert cell(8, "N7", "f") == "J7-D7"
         assert float(cell(8, "N7")) == 1.25
+        for col in "DHIJKLMN":
+            assert number_format(xml, 8, col + "7") == "0.0000"
+        assert "1 of 1" in cell(1, "B32", "is/{*}t")
+        assert "endpoints" in cell(7, "B8", "is/{*}t")
+        evidence["cutoffs"]["median"] = evidence["cutoffs"]["applied"]
+        assert "matched" in report.summary(evidence).rows[31][0][1]
         for i in [2, 3, 4, 6, 8]:
             sheet = xml[f"xl/worksheets/sheet{i}.xml"]
             assert sheet.find(".//{*}pane").get("state") == "frozen"

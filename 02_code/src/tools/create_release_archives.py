@@ -11,6 +11,7 @@ import shutil
 import sys
 import uuid
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -276,11 +277,15 @@ def sha256_file(path: Path) -> str:
 
 def content_manifest_digest(spec: ArchiveSpec, files: list[Path]) -> str:
     """Hash ordered archive member names and source-file content digests."""
+    return _manifest_digest((member_name(spec, path), sha256_file(path)) for path in files)
+
+
+def _manifest_digest(entries: Iterable[tuple[str, str]]) -> str:
     digest = hashlib.sha256()
-    for source_path in files:
-        digest.update(member_name(spec, source_path).encode("utf-8"))
+    for name, checksum in entries:
+        digest.update(name.encode("utf-8"))
         digest.update(b"\0")
-        digest.update(sha256_file(source_path).encode("ascii"))
+        digest.update(checksum.encode("ascii"))
         digest.update(b"\n")
     return digest.hexdigest()
 
@@ -300,13 +305,34 @@ def create_archive(
     *,
     overwrite: bool,
 ) -> Path:
-    """Write one archive through a private temporary file and verify it."""
+    """Build or reuse a source-verified ZIP for standalone and channel exports."""
+    path, _ = _create_verified_archive(spec, files, output_dir, overwrite=overwrite)
+    return path
+
+
+def _create_verified_archive(
+    spec: ArchiveSpec,
+    files: list[Path],
+    output_dir: Path,
+    *,
+    overwrite: bool,
+) -> tuple[Path, str]:
+    """Return the ZIP and the payload digest checked against the source files."""
     output_dir.mkdir(parents=True, exist_ok=True)
     archive_path = output_dir / spec.archive_name
     expected_members = [member_name(spec, path) for path in files]
+
+    def checked_digest(path: Path) -> str:
+        digest = verify_archive(path, expected_members)
+        if digest != content_manifest_digest(spec, files):
+            raise ValueError(
+                f"{path}: ZIP contents differ from source files. "
+                "Check the source files and rebuild with --overwrite."
+            )
+        return digest
+
     if archive_path.exists() and not overwrite:
-        verify_archive(archive_path, expected_members)
-        return archive_path
+        return archive_path, checked_digest(archive_path)
 
     temporary = output_dir / f".{spec.archive_name}.{uuid.uuid4().hex}.tmp"
     try:
@@ -326,16 +352,16 @@ def create_archive(
                     shutil.copyfileobj(source, target, length=1024 * 1024)
                 if index == 1 or index % 500 == 0 or index == len(files):
                     print(f"  [{index}/{len(files)}] {info.filename}")
-        verify_archive(temporary, expected_members)
+        digest = checked_digest(temporary)
         os.replace(temporary, archive_path)
     finally:
         if temporary.exists():
             temporary.unlink()
-    return archive_path
+    return archive_path, digest
 
 
-def verify_archive(archive_path: Path, expected_members: list[str]) -> None:
-    """Verify member identity, non-empty payloads, and ZIP CRCs."""
+def verify_archive(archive_path: Path, expected_members: list[str]) -> str:
+    """Verify member names, sizes and CRCs, returning the actual payload digest."""
     try:
         with zipfile.ZipFile(archive_path) as archive:
             members = archive.infolist()
@@ -347,9 +373,12 @@ def verify_archive(archive_path: Path, expected_members: list[str]) -> None:
             empty = [member.filename for member in members if member.file_size == 0]
             if empty:
                 raise ValueError(f"{archive_path}: empty member {empty[0]}")
-            corrupt = archive.testzip()
-            if corrupt is not None:
-                raise ValueError(f"{archive_path}: CRC failure in {corrupt}")
+            # Reading to EOF checks the ZIP CRC in the same pass as SHA-256.
+            entries = []
+            for member in members:
+                with archive.open(member) as stream:
+                    entries.append((member.filename, hashlib.file_digest(stream, "sha256").hexdigest()))
+            return _manifest_digest(entries)
     except zipfile.BadZipFile as exc:
         raise ValueError(f"Invalid ZIP archive: {archive_path}") from exc
 
@@ -402,7 +431,7 @@ def main() -> None:
     records: list[dict[str, object]] = []
     for spec, files in inventories:
         print(f"Building {spec.archive_name}")
-        archive_path = create_archive(
+        archive_path, content_digest = _create_verified_archive(
             spec,
             files,
             output_dir,
@@ -421,7 +450,7 @@ def main() -> None:
                 "content_manifest_algorithm": (
                     "sha256(member_path,NUL,file_sha256,newline)"
                 ),
-                "content_manifest_sha256": content_manifest_digest(spec, files),
+                "content_manifest_sha256": content_digest,
                 "file_count": len(files),
                 "member_root": spec.member_root,
                 "source_total_bytes": sum(path.stat().st_size for path in files),

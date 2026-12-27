@@ -95,7 +95,7 @@ def summary(data):
         "Labels can change within a recording",
     )
     counts(
-        "Rows repaired",
+        "Raw tracking rows repaired",
         lambda x: x.repair_frame.count(),
         "rows",
         "Model outputs copied from prior frame",
@@ -178,13 +178,17 @@ def summary(data):
         "The three detail tables contain frame-weighted statistics for 82 measures. SD is the sample standard deviation. P01–P99 are percentiles."
     )
     s.note(
-        "Tracking flags can overlap. Finite coordinates outside the image were retained. FaceScore measures detector confidence."
+        "Tracking flags can overlap. All flagged trials and off-image coordinates were retained. FaceScore measures detector confidence."
     )
     pooled = data["cutoffs"].query("channel == 'all'")
     changed = (pooled["median"] != pooled.applied).sum()
-    s.note(
-        f"New overall medians differ from the applied cutoffs for {changed} of {len(pooled)} signals. The released trajectories retain the applied cutoffs."
-    )
+    if changed:
+        s.note(
+            f"Overall estimates differed from the applied cutoffs for {changed} of {len(pooled)} signals. "
+            "Smoothing used the approved cutoffs."
+        )
+    else:
+        s.note(f"All {len(pooled)} independently estimated overall cutoffs matched the values used for smoothing.")
     s.add(height=8)
     s.band("Actor overview")
     s.headings(
@@ -456,16 +460,21 @@ def smoothing(data):
     s = Sheet("Smoothing validation", [2, 27, 16, 13, 14, 16, 15, 17, 16, 16, 19])
     opening(s, "Agreement between raw and smoothed trajectories")
     s.note(
-        "Each measure is a median across trials of the median across trajectories within each trial. Each trial receives equal weight."
+        "We took the median across trajectories within each trial, then the median across trials. Each trial receives equal weight."
     )
     s.note(
-        "Ratios divide smoothed by raw values. NRMSE divides root mean square error by the raw 95th–5th percentile range."
+        "Ratios divide smoothed by raw values. NRMSE divides root mean square error by the raw percentile range (P95 − P05)."
     )
     s.note(
         "A first-difference RMS ratio below one indicates less frame-to-frame movement. Correlations measure trajectory agreement."
     )
+    s.note(
+        "Power above 10 Hz uses an unwindowed Fourier transform of the full clip. "
+        "Differences between clip endpoints can affect the ratio."
+    )
     for key, title in zip(CHANNELS, ["All trials", "Speech", "Song"]):
-        s.add(height=7)
+        if key != "all":
+            s.add(height=7)
         s.band(title)
         s.headings(
             [
@@ -554,7 +563,7 @@ def smoothing(data):
             if corrections else 0
         )
         s.add(
-            [None, "Angles clipped", count, "Frames", int(data["trials"].frames.sum())],
+            [None, "Frames clipped", count, "of", int(data["trials"].frames.sum())],
             "  i i",
             "total",
         )
@@ -622,7 +631,7 @@ def distributions(data):
                 Formula(f"K{r}-I{r}", row[12]),
                 Formula(f"J{r}-D{r}", row[9] - row[3]),
             ],
-            "   hiii" + "h" * 7,
+            "   riii" + "r" * 7,
             stripe(i // 3),
         )
     return s

@@ -6,6 +6,7 @@ values, never executable spreadsheet input. Only Formula objects emit formulas.
 
 from __future__ import annotations
 
+import errno
 import math
 import os
 from dataclasses import dataclass, field
@@ -55,6 +56,7 @@ NUMBERS = {
     "r": "0.0000",
     "a": "0.0000%",
     "d": "0.00000000",
+    "e": "0.00000E+00",
 }
 PALETTE = {  # font colour, background, points, bold
     "body": ("193447", "FFFFFF", 10, False),
@@ -113,6 +115,10 @@ def _styles() -> str:
 
 
 def _cell(address, value, fmt, role):
+    # Keep tiny measurements distinguishable from true zeros without changing the value.
+    number = value.value if isinstance(value, Formula) else value
+    if fmt in ("v", "d") and isinstance(number, (float, int)) and 0 < abs(number) < 1e-6:
+        fmt = "e"
     style = list(PALETTE).index(role) * len(NUMBERS) + list(NUMBERS).index(fmt)
     cell = f'<c r="{address}" s="{style}"'
     if value is None:
@@ -203,6 +209,30 @@ def _package(archive: ZipFile, sheets: list[Sheet]) -> None:
     )
 
 
+def _publish_new(temp: Path, path: Path) -> None:
+    """Publish a finished workbook without replacing a concurrent export."""
+    if os.name == "nt":
+        # Windows rename fails if the destination already exists.
+        os.rename(temp, path)
+        return
+    try:
+        os.link(temp, path)
+        return
+    except OSError as exc:
+        if exc.errno not in {errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}:
+            raise
+
+    # Some external volumes (e.g. exFAT) cannot create hard links. Reserve
+    # the destination exclusively, then replace it with the complete ZIP.
+    with path.open("xb") as reservation:
+        try:
+            os.replace(temp, path)
+        except BaseException:
+            if path.exists() and os.path.samefile(path, reservation.fileno()):
+                path.unlink()
+            raise
+
+
 def save_workbook(sheets: list[Sheet], path: Path, overwrite: bool = False) -> None:
     """Publish only a complete workbook, next to the destination on the same volume."""
     if path.suffix.lower() != ".xlsx":
@@ -218,6 +248,6 @@ def save_workbook(sheets: list[Sheet], path: Path, overwrite: bool = False) -> N
         if overwrite:
             os.replace(temp, path)
         else:
-            os.link(temp, path)
+            _publish_new(temp, path)
     finally:
         temp.unlink(missing_ok=True)

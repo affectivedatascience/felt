@@ -2,247 +2,162 @@
 
 ## Scope and reproducibility
 
-FELT is a derivative facial-motion dataset generated from the audiovisual
-speech and song videos in RAVDESS. The processing unit is one RAVDESS trial:
-one source video produces one raw tracking CSV, one smoothed tracking CSV, and
-one file in each requested visualization view.
+FELT v2 pairs each full audiovisual RAVDESS speech or song trial with one raw
+tracking CSV, one smoothed CSV and seven visualization videos. In this release,
+**raw** means the unsmoothed measurements after one documented repair. The
+pre-repair audit preserves the original error.
 
-The full RAVDESS source-video corpus has been restored locally under
-`01_data/01_input/`, but it is excluded from Git and is not part of the FELT
-derivative release. A fresh extraction or source-background overlay render
-requires users to obtain RAVDESS separately and recreate this input tree.
+The reference build used Apple Silicon and PyTorch's Metal Performance
+Shaders (MPS) backend on December 25–26, 2026 (UTC). The initial timed run
+used revision `8c6e120`. A subsequent smoothing run at `3e27f02` applied the
+gaze correction described below. Its QC and smoothed archive replace the
+corresponding initial results. The original timing record covers the initial
+run only. The figures below describe the corrected release.
 
-## Script-to-pipeline mapping
-
-The numbered Python files directly under `02_code/src/` are the one-to-one
-pipeline stages:
-
-| Stage | Script | Function |
-| --- | --- | --- |
-| 1 | `1_extract_raw_tracking.py` | Extract framewise Py-Feat tracking from RAVDESS videos. |
-| 2 | `2_fill_missing_values.py` | Repair the known missing raw model-output row by forward-fill. |
-| 3 | `3_clean_signals.py` | Apply the approved smoothing configuration and write smoothed CSVs. |
-| 4 | `4_generate_visualizations.py` | Generate the seven canonical visualization products. |
-| 5 | `5_package_release.py` | Validate inventories and package the three release archives. |
-
-The scripts under `02_code/src/tools/` support or extend those stages. They
-include frame-count and extraction QC, missing-value audits, multi-face review,
-Challis cutoff estimation, diagnostic plots, archive creation, and the newer
-seven-view batch visualization renderer. In particular,
-`tools/estimate_challis_cutoffs.py` records the scientific calibration workflow;
-normal reproduction uses the approved tracked master artifact consumed by
-`3_clean_signals.py`. In addition,
-`4_generate_visualizations.py` is the canonical numbered entry point;
-`tools/generate_all_felt_visualizations.py` implements its resumable batch
-renderer.
+Follow the [production pipeline](../PIPELINE.md) and [Apple Silicon
+guide](MACOS.md) for installation and commands. To reproduce the reference
+device selection, pass `--device mps` to `run_release.py`. Windows CUDA and
+CPU runs use the same approved cutoffs. Numerical tracking results may vary
+across devices.
 
 ## Dataset selection and organization
 
-RAVDESS filenames contain seven fields:
+The downloader installs RAVDESS under `01_data/01_input/Actor_XX/`. The
+reference build read existing originals in numeric actor folders (`01/`
+through `24/`) via `--input-root`. Both layouts work without changing the
+originals. Extraction and source-background rendering require the source
+MP4s, which are distributed separately from FELT.
+
+RAVDESS filenames encode seven fields in order.
 
 ```text
 modality-vocal_channel-emotion-intensity-statement-repetition-actor
 ```
 
-The pipeline selects only full audiovisual files (`modality = 01`) and divides
-them by vocal channel:
+Of 4,904 source MP4s, the pipeline selected the 2,452 full audiovisual
+recordings (modality `01`). The remaining 2,452 video-only recordings
+(modality `02`) stayed in the input directory. Actor 18 contributed speech only.
 
-| Subset | Number of trials |
-| --- | ---: |
-| Speech | 1,440 |
-| Song | 1,012 |
-| Total | 2,452 |
+| Channel | Actors | Trials | Decoded frames |
+| --- | ---: | ---: | ---: |
+| Speech | 24 | 1,440 | 159,222 |
+| Song | 23 | 1,012 | 140,632 |
+| Combined | 24 | 2,452 | 299,854 |
 
-Video-only (`02-*`) and audio-only (`03-*`) files are ignored during task
-construction. They are not deleted by the pipeline. Actor 18 has no RAVDESS
-song recordings, which accounts for the unequal speech/song totals.
-
-The seven filename-coded variables are retained in QC manifests and can be
-used to summarize results by actor, vocal channel, emotion, intensity,
-statement, and repetition. Output files are arranged as:
+The timed runner writes the following tree under the chosen `--output-root`.
 
 ```text
-01_data/02_output/
+<output-root>/
 ├── 01_raw_motion/{speech,song}/Actor_XX/*.csv
 ├── 02_smoothed_motion/{speech,song}/Actor_XX/*.csv
-├── 03_smoothed_video/felt_visualization_set/
-│   ├── AU_animation/
-│   ├── landmark_only/
-│   └── Landmark_overlay/
+├── 03_smoothed_video/felt_visualization_set/{speech,song}/
+│   ├── AU_animation/<view>/Actor_XX/*.mp4
+│   ├── Landmark_only/<view>/Actor_XX/*.mp4
+│   └── Landmark_overlay/<view>/Actor_XX/*.mp4
+├── 04_release_archives/
+├── 05_supplemental/Supplemental_3_QC.xlsx
+├── logs/
 └── qc/
 ```
 
 ## Processing overview
 
-```text
-RAVDESS audiovisual videos
-          ↓
-Py-Feat Detectorv2 framewise extraction
-          ↓
-Raw tracking CSVs
-          ↓
-Frame, schema, value, face, identity, and multi-face QC
-          ↓
-Targeted forward-fill of the reproducible missing model-output row
-          ↓
-Challis cutoff estimation on the complete raw corpus
-          ↓
-Zero-phase Butterworth smoothing
-          ↓
-Smoothing and bounded-score QC
-          ↓
-Seven visualization videos per trial
-```
+[`run_release.py`](../02_code/src/run_release.py) coordinates the five
+numbered scripts under `02_code/src/` and the QC tools between them.
 
-Raw and smoothed CSVs are kept separately. This preserves the unsmoothed
-tracking output for alternative preprocessing and makes the effect of the
-chosen filter measurable.
+| Stage | Script | Processing and checks |
+| --- | --- | --- |
+| 1 | `1_extract_raw_tracking.py` | Validate the input inventory, extract features and audit the original CSVs against decoded source frames. |
+| 2 | `2_fill_missing_values.py` | Apply the reviewed repair if needed, repeat the audit and summarize raw values and coordinates. |
+| 3 | `3_clean_signals.py` | Apply approved cutoffs, record clipping and compare raw and smoothed signals. |
+| 4 | `4_generate_visualizations.py` | Render seven views per trial and verify every video by decoding it. |
+| Full-run QC | `tools/estimate_challis_cutoffs.py` and `tools/generate_supplemental_qc.py` | Re-estimate cutoffs from corrected raw data for comparison and build Supplemental 3. |
+| 5 | `5_package_release.py` | Check the inventories and QC summaries, package the three archives and write checksums. |
+
+The reference run used eight workers for source frame counts, 12 for
+smoothing and cutoff estimation, eight for rendering and 16 for video QC.
 
 ## 1. Raw motion extraction
 
-Raw tracking was performed with Py-Feat 2.0.3 using `Detectorv2`. This is a
-scientific model change from the earlier FELT v1.0.0 processing, which used
-Py-Feat 0.6.2; it is not merely a Python dependency update. The maintained
-environment uses Python 3.11 or newer and the extraction is configured for a
-CUDA device when available.
+The reference environment used Python 3.12.13, Py-Feat 2.0.3, PyTorch
+2.13.0, TorchVision 0.28.0, TorchCodec 0.14.0 and FFmpeg 8.1.3. Py-Feat
+`Detectorv2` ran with one MPS worker, one frame per batch and zero Py-Feat
+loader workers. The MPS adapter uses CPU reflection padding for face crops.
+The detector used 1,280 × 720 pixel frames, the ArcFace identity model, a
+face detection threshold of 0.83 and an identity threshold of 0.8. Batch
+size one preserved the one-row-per-decoded-frame correspondence in all
+2,452 trials.
 
-The extraction configuration is:
+Each raw CSV has 2,184 columns, including the saved row index and metadata.
+The [data dictionary](../DATA_DICTIONARY.md) defines the face box and
+confidence score, 68 two-dimensional landmarks, 478 three-dimensional mesh
+vertices, head pose, gaze, 20 Action Units (AUs), seven emotions, valence,
+arousal, 52 blendshapes, 512 identity features and identity label.
 
-- output dimensions: 1,280 × 720 pixels;
-- identity model: ArcFace;
-- face-detection threshold: 0.83;
-- face-identity threshold: 0.8;
-- nominal sampling rate: approximately 29.97 Hz; and
-- `BATCH_SIZE = 1` for the production rerun.
-
-Batch size one was retained because earlier batch-size-five extraction could
-produce fewer output rows than decoded video frames. A batch-size-one smoke
-run produced exact row/frame agreement for both a speech trial (98 rows) and a
-song trial (126 rows). The full rerun completed all 2,452 tasks successfully:
-1,440 speech CSVs and 1,012 song CSVs.
-
-Each raw Detectorv2 CSV contains 2,184 columns on disk, including the CSV index and
-metadata fields. The tracked content includes:
-
-- face rectangle and face-detection score;
-- 68 two-dimensional landmarks (136 coordinate columns);
-- a 478-vertex three-dimensional face mesh (1,434 coordinates);
-- head rotation and translation;
-- gaze direction;
-- 20 Action Unit scores;
-- seven emotion scores plus valence and arousal;
-- 52 blendshape scores; and
-- 512-dimensional identity output plus an identity label.
-
-The `Unnamed: 0`, `frame`, `approx_time`, `FrameHeight`, `FrameWidth`, and `input`
-fields provide temporal and source-file provenance. The source path in `input`
-is normalized to a portable `Actor_XX/filename.mp4` reference. The cleanup
-migration changed only that repeated metadata token in existing CSVs and did
-not reserialize numerical values.
-
-The revised smoothed tables contain 2,183 columns. Stage 3 checks agreement
-between the saved index and decoded frame number, then writes a single
-`frame` field first. In the four landmark videos the colored head axes use
-image coordinates: positive pure roll raises the rightward red axis and points
-the downward green axis towards the viewer's right.
+The `input` column uses a portable `Actor_XX/filename.mp4` reference in both
+input layouts. Stage 3 verifies that the saved index matches the zero-based
+`frame` field and removes the redundant index. The smoothed tables have
+2,183 columns with `frame` first.
 
 ## 2. QC during and after extraction
 
 ### Frame and schema integrity
 
-The full-corpus Detectorv2 audit found:
+All 2,452 CSVs matched the decoded source lengths. The audit found no schema
+mismatches, missing required columns, infinite numeric values, invalid or
+duplicate frame indices, frame gaps or non-monotonic steps. Container
+metadata disagreed with the decoded counts for 832 trials. The pipeline
+used the decoded lengths for all comparisons.
 
-- 2,452/2,452 CSVs present and structurally readable;
-- 299,854 extracted rows in total;
-- no schema-mismatch files;
-- no missing required-column files;
-- no infinite numeric values;
-- no invalid frame values;
-- no non-monotonic frame steps; and
-- no missing frame gaps.
+### Identity and image boundaries
 
-CSV row counts matched decoded video-frame counts for all 2,452 trials. There
-were 832 cases where container metadata disagreed with decoded frame counts;
-these were recorded separately and did not represent CSV-versus-decoded-frame
-mismatches.
+The detector assigned more than one identity label over time in 1,124 trials
+(45.84%), with a maximum of 13 labels in one recording. A change of label
+alone cannot establish that several people appeared in the frame. The
+current extraction retained a single row per frame. The historical removal
+of 125 duplicate rows in 24 files concerned the older Py-Feat 0.6.2 dataset.
 
-### Multiple detections in a frame
-
-The full Detectorv2 audit found zero files with duplicate frame rows. No
-multiple-face row-removal decision was therefore applied to the Py-Feat 2.0.3
-corpus. Duplicate-frame detection remains part of the production QC gate
-because a file can have complete source-frame coverage while still containing
-more than one detected face on some frames.
-
-A separate 24-file multi-face review, including removal of 125 duplicate rows,
-belongs to the historical Py-Feat 0.6.2 material under `062/`. Those decisions
-must not be described as Detectorv2 processing or applied to FELT v2 output.
-
-### Identity and face-quality diagnostics
-
-The Detectorv2 audit also reported identity fragmentation as a diagnostic. A
-total of 1,124 files (45.84%) contained more than one identity label across
-their rows, with a maximum of 13 labels in one file. Identity-label changes are
-not duplicate frame rows and should not be interpreted as proof that multiple
-people were present without frame-level visual review.
-
-Before missing-value repair, one file contained one incomplete model-output
-row. The same row had `FaceScore = 0` and a non-positive face box, so the
-low-confidence and face-box flags identify the same event rather than separate
-failures.
+In the corrected raw tables, landmark or mesh x/y coordinates fell outside
+the image in 86 trials and 2,853 distinct frames (0.95% of all frames). The
+check compares x and y with zero and the recorded width and height, excludes
+mesh depth and counts a frame only once across both families. The pipeline
+retained these finite values. Diagnostics can overlap within a trial.
 
 ## 3. Missing-value handling
 
-Missingness was audited before modifying any raw CSV. The affected file was:
+The pre-correction audit found one incomplete row at zero-based frame 36 in
+`song/Actor_10/01-02-05-01-01-01-10.csv`. The row retained its metadata but
+contained 2,177 blank model outputs and a zero `FaceScore`.
 
-```text
-song/Actor_10/01-02-05-01-01-01-10.csv
-```
-
-The incomplete row was source frame 36, approximately one second into the
-trial. It contained 2,177 blank model-output cells while frame and source
-metadata remained present. The event was reproducible when the source was
-rerun with batch size one, so it was not treated as a transient extraction
-failure.
-
-The repair script is deliberately narrow. It targets this known file and
-frame, retains its source/frame metadata, and replaces the failed model-output
-fields from the preceding frame. This includes replacing the nonblank
-`FaceScore = 0` failure sentinel as well as filling the 2,177 blank fields. It
-then verifies that the repaired model output exactly matches the preceding
-frame. It is forward-fill handling, not interpolation, and it modifies the raw
-CSV in place. The resulting raw corpus was then finite and suitable for
-smoothing.
-
-The pre-repair audit and the repair log should be reported together. Reporting
-only the post-repair state would hide the only observed incomplete model-output
-event.
+Stage 2 follows the [reviewed repair
+manifest](../02_code/config/missing_value_corrections_v2.csv). For this
+recording it copied the model outputs from frame 35, including the face
+score, preserved the frame 36 metadata and verified the copied values.
+The second audit found zero missing or infinite numeric cells. The CPU and
+MPS workflows also accept a complete detection at the reviewed frame on
+a fresh extraction and record that outcome in the repair audit.
 
 ## 4. Data-driven smoothing
 
-The previous processing approach used a fixed 6 Hz Butterworth filter followed
-by Savitzky–Golay smoothing. The revised pipeline uses one data-driven,
-zero-phase Butterworth filter and removes the second Savitzky–Golay stage.
+### Calibration and application
 
-Cutoffs were estimated using the residual-autocorrelation procedure described
-by Challis (1999). For each trajectory, candidate final cutoffs from 1.0 to
-12.0 Hz were evaluated in 0.25 Hz increments. At each candidate, the residual
-was defined as raw minus filtered signal. The selection criterion was the sum
-of squared residual autocorrelations over the first 10 nonzero lags. Nonfinite,
-near-constant, degenerate, and search-boundary estimates were excluded.
+The [approved configuration](../02_code/config/master_cutoffs_v2.json)
+comes from the full corrected Mac MPS corpus. The calibration used the
+residual-autocorrelation procedure described by Challis (1999). Candidate
+final cutoffs ranged from 1 to 12 Hz in 0.25 Hz steps. For each trajectory
+the estimator minimized the sum of squared autocorrelations of the raw
+minus filtered residual at lags 1 through 10. It excluded non-finite,
+near-constant, degenerate and search-boundary estimates.
 
-For connected geometric signals, coordinates were pooled by the median within
-each video and then by the median across all 2,452 videos. The same cutoff was
-therefore applied to every coordinate in a geometric family, avoiding
-coordinate-specific attenuation that could warp the face or head geometry.
-Action Units and blendshapes were not pooled with geometry; each received an
-independent feature-specific cutoff.
+For each geometric family, the estimator took the median of valid coordinate
+estimates within a trial, then the median across valid trials. Each AU and
+blendshape received an individual cutoff. A geometric trial estimate
+required at least half of the family's coordinates to be valid. An overall
+cutoff required valid estimates from at least half of the trials. Sharing a
+cutoff across a geometric family keeps the filtering consistent across its
+coordinates.
 
-The current geometric cutoffs come from the full Mac MPS calibration. The
-August 2026 run used 3.75 Hz for the mesh and landmarks. All platforms now
-use the following settings.
-
-| Signal family | Cutoff |
+| Signal family | Applied cutoff |
 | --- | ---: |
 | Face mesh | 5.00 Hz |
 | 68-point landmarks | 5.00 Hz |
@@ -251,81 +166,88 @@ use the following settings.
 | Eye gaze | 3.50 Hz |
 | Face bounding box | 3.25 Hz |
 
-Filtering used `scipy.signal.sosfiltfilt` with a second-order Butterworth per
-pass. Forward-backward application gives zero phase and an effective fourth-
-order magnitude response. The design frequency was corrected so the reported
-cutoff corresponds to the final zero-phase −3 dB frequency. Because this is an
-offline filter, it is noncausal and uses information from both sides of each
-frame.
+The August 2026 calibration used 3.75 Hz for the mesh and landmarks.
+Stage 3 uses the approved Mac settings above on all platforms. It filters
+at the configured nominal sampling frequency of 29.97 Hz with
+`scipy.signal.sosfiltfilt`. A second-order Butterworth filter applied
+forward and backward gives zero phase and an effective fourth-order
+magnitude response. The design frequency accounts for both passes so
+the reported cutoff is the final −3 dB frequency.
 
-The estimator completed all 2,452 files without file failures. The approved
-master was then applied to all 2,452 files, with geometry, AUs, and blendshapes
-enabled. The final smoothing run completed without processing errors.
+The full runner performs a separate cutoff audit after video verification.
+All 78 overall median estimates from the reference run matched the applied
+settings. The audit leaves the configuration and smoothed outputs unchanged.
 
-Filtering can move bounded scores slightly outside their theoretical range.
-The August 2026 clipping audit found 445,802 clipped values across 71 of 72
-bounded AU/blendshape columns: 2.06% of the 21,589,488 bounded values audited.
-Approximately 96.1% of clipped values were negative excursions; the maximum
-undershoot was 0.080 and the maximum overshoot was 0.069. Values were clipped
-back to [0, 1] in the smoothed output. This should be reported as a documented
-post-filter correction, not described simply as if no out-of-range values had
-occurred.
+### Post-filter corrections
 
-Smoothing QC showed strong raw/smoothed agreement across geometric families:
-median correlations were approximately 0.965–0.998, median normalized RMSE
-was approximately 0.020–0.083, and median first-difference RMS ratios were
-approximately 0.45–0.76. These summaries indicate reduced frame-to-frame
-roughness while retaining the broad trajectory shapes.
+Filtering moved 446,643 of 21,589,488 AU and blendshape values (2.07%)
+outside [0, 1] across 71 of 72 columns. Stage 3 clipped 429,629 values
+below zero and 17,014 above one. The largest excursions below and above
+the limits were 0.0822 and 0.0686, respectively.
+
+Stage 3 filters gaze pitch, yaw and angular displacement independently.
+As a result, the smoothed displacement can differ from the magnitude
+derived from smoothed pitch and yaw. Stage 3 sets negative filtered
+`gaze_angle` values to zero and preserves signed pitch and yaw. This
+affected one of 299,854 frames. In `speech/Actor_13/01-01-02-02-02-01-13.csv`,
+frame 73 changed from −0.00093523 radians to zero. The gaze audit records
+this correction separately from AU and blendshape clipping.
+
+### Smoothing validation
+
+All 2,452 trials completed smoothing without processing errors. For each
+metric, QC uses the median across trajectories within a trial and then the
+median across trials, giving each trial equal weight. Across the six
+geometric families, median Pearson correlations ranged from 0.9663 to
+0.9996, normalized RMSE from 0.0091 to 0.0813 and first-difference RMS
+ratios from 0.4553 to 0.9095. RMSE is normalized by the raw 95th–5th
+percentile range. A first-difference RMS ratio below one indicates less
+frame-to-frame movement after filtering.
+
+Supplemental 3 also reports the smoothed-to-raw power ratio above 10 Hz.
+The calculation uses an unwindowed Fourier transform of each full clip.
+Differences between the first and last samples can influence this ratio,
+so it does not directly measure filter attenuation.
 
 ## 5. Visualization videos
 
-The completed visualization set contains seven H.264 MP4 products per trial,
-rendered at 30 frames per second with one output frame for each selected CSV
-row. No expression frames are synthesized or interpolated.
+Stage 4 renders seven H.264 MP4 files per trial at 30 frames per second,
+with one output frame per CSV row. The AU heatmap, blendshape heatmap and
+AU-driven mesh animation use 720 × 720 pixels. The other four views use
+1,280 × 720 pixels and show contours or tessellation on a blank background
+or over the original video.
 
-The seven views are:
+The overlay views require the source recordings. The renderer draws gaze
+arrows from `gaze_pitch` and `gaze_yaw`, so the scalar gaze correction
+leaves the videos unchanged. Positive pure roll raises the red axis
+towards the viewer's upper right and points the downward green axis
+towards the viewer's right.
 
-1. Action Unit region heatmap;
-2. blendshape region heatmap;
-3. AU-to-canonical-mesh animation;
-4. landmark-only contour mesh;
-5. landmark-only tessellation mesh;
-6. landmark-overlay contour mesh; and
-7. landmark-overlay tessellation mesh.
-
-The landmark-only videos use recorded frame dimensions and a blank background.
-The landmark-overlay videos decode the original RAVDESS frames and draw the
-tracking result over them, including the mesh, face box, gaze, head-pose axes,
-and source-frame labels. Therefore, source videos are required to regenerate
-the overlay views, whereas the score and blank-background views can be
-regenerated from the smoothed CSVs plus the visualization models.
-
-The current visualization tree contains 17,164 MP4 files, exactly seven per
-trial (7 × 2,452). Existing videos were rendered successfully. The RAVDESS
-source MP4s were later restored locally for reproducibility validation, but
-they are not tracked in Git or included in derivative release archives.
+All 17,164 videos passed decoded frame count, codec, dimension and frame
+rate checks, with 2,452 videos per view.
 
 ## 6. Provenance and evidence artifacts
 
-The main v2 evidence is stored under `01_data/02_output/qc/` and includes:
+Paths in this table are relative to the full run's output directory.
 
-- `ravdess_input_manifest.csv` and `ravdess_input_summary.json`;
-- `pyfeat_v2_full/`: immutable pre-correction extraction evidence;
-- `pyfeat_v2_post_correction/`: accepted corrected extraction evidence;
-- `missing_value_correction_audit.csv`;
-- `source_reference_normalization.csv`;
-- `challis_smoothing/video_cutoff_estimates.csv` and cutoff summaries;
-- `challis_smoothing/smoothing_run_manifest.json`;
-- `challis_smoothing/smoothing_validation.csv`; and
-- `visualization_outputs.csv` and `visualization_outputs_summary.json`.
+| Evidence | Location |
+| --- | --- |
+| Original run revision, environment, commands and timing | `logs/release_timing.json` |
+| Input inventory and validation | `qc/ravdess_input_manifest.csv`, `qc/ravdess_input_summary.json` |
+| Original extraction, repair and corrected checks | `qc/pyfeat_v2_pre_correction/`, `qc/missing_value_correction_audit.csv`, `qc/pyfeat_v2_post_correction/` |
+| Descriptive statistics and diagnostic counts | `qc/raw_motion_report/` |
+| Smoothing revision, configuration and agreement | `qc/challis_smoothing/smoothing_run_manifest.json`, `qc/challis_smoothing/smoothing_validation.csv` |
+| Score clipping and gaze audit | `qc/challis_smoothing/clipping_summary.csv`, `qc/challis_smoothing/gaze_angle_corrections.csv` |
+| Video checks | `qc/visualization_outputs.csv`, `qc/visualization_outputs_summary.json` |
+| Cutoff audit | `qc/cutoff_estimation/video_cutoff_estimates.csv`, `qc/cutoff_estimation/cutoff_summary.csv`, `qc/cutoff_estimation/cutoff_stratified_summary.csv`, `qc/cutoff_estimation/master_cutoffs.json` |
+| Eight-sheet manuscript workbook | `05_supplemental/Supplemental_3_QC.xlsx` |
 
-The historical 0.6.2 multi-face review manifest and backups are retained under
-`01_data/02_output/062/`; they are not v2 evidence.
-
-The processing scripts and environment lockfile are under `02_code/`. The
-numbered scripts document the core stages, while
-`4_generate_visualizations.py` invokes the resumable batch renderer for the
-seven-view visualization set.
+Stage 5 writes the raw motion, smoothed motion and video ZIPs under
+`04_release_archives/`. The accompanying `release_manifest.json` and
+`SHA256SUMS.txt` describe those three archives. After a completed run,
+`tools/package_paper_qc.py` can collect selected evidence in a separate
+`paper_qc.zip`. Keep `qc_evidence_paths.json` local because it contains
+machine-specific paths. Supplemental 3 accompanies the manuscript separately.
 
 ## Related technical records
 

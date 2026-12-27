@@ -80,6 +80,25 @@ def test_archive_bytes_are_deterministic_and_verified(tmp_path: Path) -> None:
     verify_archive(first, expected)
 
 
+@pytest.mark.parametrize("method", [zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED])
+def test_archive_reuse_requires_matching_payloads(tmp_path: Path, method: int) -> None:
+    source = tmp_path / "source"
+    make_sample_files(source)
+    spec = replace(sample_spec(source), compression=method)
+    files = collect_files(spec)
+    output = tmp_path / "out"
+    archive = create_archive(spec, files, output, overwrite=False)
+    original = archive.read_bytes()
+    assert create_archive(spec, files, output, overwrite=False) == archive
+    files[-1].write_bytes(files[-1].read_bytes().replace(b"0,1", b"0,9"))
+    with pytest.raises(ValueError, match="--overwrite"):
+        create_archive(spec, files, output, overwrite=False)
+    assert archive.read_bytes() == original
+    create_archive(spec, files, output, overwrite=True)
+    with zipfile.ZipFile(archive) as rebuilt:
+        assert rebuilt.read(member_name(spec, files[-1])) == files[-1].read_bytes()
+
+
 @pytest.fixture
 def passing_release_qc(tmp_path: Path) -> Namespace:
     input_path = tmp_path / "input.json"
@@ -206,6 +225,20 @@ def test_subset_requires_exact_inventory_and_decoded_qc(
     assert manifest["selected_stems"] == [stem]
     assert [r["file_count"] for r in manifest["archives"]] == [1, 1, 7]
     assert all(r["archive_name"].startswith("subset_") for r in manifest["archives"])
+
+    previous = {p: p.read_bytes() for p in args.output_dir.iterdir()}
+    (args.smoothed_root / relative).write_text("frame,value\n0,9\n")
+    with pytest.raises(ValueError, match="--overwrite"):
+        archives.main()
+    assert {p: p.read_bytes() for p in args.output_dir.iterdir()} == previous
+    args.overwrite = True
+    archives.main()
+    refreshed = json.loads((args.output_dir / "release_manifest.json").read_text())
+    assert refreshed["archives"][0] == manifest["archives"][0]
+    assert refreshed["archives"][2] == manifest["archives"][2]
+    updated = refreshed["archives"][1]
+    assert updated["content_manifest_sha256"] != manifest["archives"][1]["content_manifest_sha256"]
+    assert updated["archive_sha256"] == sha256_file(args.output_dir / updated["archive_name"])
 
     video.rename(video.with_name("wrong.mp4"))
     with pytest.raises(ValueError, match="Missing subset video"):
