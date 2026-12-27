@@ -1,19 +1,25 @@
 # FELT facial motion from RAVDESS
 
-FELT pairs each full audiovisual RAVDESS speech or song trial with a raw Py-Feat tracking table, a smoothed motion table, and seven visualization videos. The reference corpus contains **2,452 trials** (1,440 speech and 1,012 song) and **299,854 decoded frames**. Each CSV row corresponds to one source frame.
+This repository contains the code, settings and tests to reproduce the Facial Expression and Landmark Tracking (FELT) dataset on macOS and Windows. FELT adds frame-by-frame measurements of facial movement to the [Ryerson Audio-Visual Database of Emotional Speech and Song (RAVDESS)](https://zenodo.org/records/1188976).
 
-The **reference release** used Apple Silicon with Metal (MPS) tracking. All platforms use the same approved smoothing cutoffs. See the [processing methods](docs/DATASET_PROCESSING_WRITEUP.md), [data dictionary](DATA_DICTIONARY.md), [raw-motion QC measures](docs/RAW_MOTION_QC.md) and [validation record](docs/REPRODUCIBILITY_VALIDATION.md).
+In RAVDESS, 24 actors perform two sentences with different emotions and levels of intensity. FELT uses Py-Feat to estimate facial landmark positions, head pose, gaze and facial action unit scores. Researchers can use these measurements to compare when an actor raises their eyebrows in spoken and sung versions of the same sentence. Video overlays show how closely the tracked points follow the actor’s face.
 
-This repository contains the generators, tests, documentation and versioned inputs needed to reproduce FELT. Keep source videos, generated data, QC reports, archives and manuscript supplements outside version control. The default working directory for these files is `01_data/`, which Git ignores. The supplements accompany the *Data in Brief* manuscript.
+FELT covers 2,452 audiovisual recordings (1,440 speech and 1,012 song) and 299,854 frames. For each recording, the pipeline generates raw and smoothed CSV files with one row per frame, plus seven visualization videos. It also checks data quality and packages the dataset for sharing.
+
+For details, see the [processing methods](docs/DATASET_PROCESSING_WRITEUP.md), [data dictionary](DATA_DICTIONARY.md), [raw-motion QC measures](docs/RAW_MOTION_QC.md) and [validation record](docs/REPRODUCIBILITY_VALIDATION.md).
 
 ## Reproduce the dataset
 
-**Apple Silicon** users can follow the [macOS setup and four-trial pilot](docs/MACOS.md).
+The reference build used Apple Silicon with Metal (MPS) tracking. All platforms use the same approved smoothing cutoffs.
+
+Keep source videos, generated data, QC reports, archives and manuscript supplements outside version control. The default working directory for these files is `01_data/`, which Git ignores.
+
+Apple Silicon users can follow the [macOS setup and four-trial pilot](docs/MACOS.md).
 Use native Python 3.12 and run `brew install uv ffmpeg@8 libomp` to install the
 macOS prerequisites. Existing RAVDESS originals in numeric actor directories
 can be read in place with `--input-root`.
 
-Run from the repository root with `uv`, Git, FFmpeg and `ffprobe` installed. Use Python 3.12 on Apple Silicon, as shown below. On Windows use `--python 3.11` for the tested CUDA environment. TorchCodec on Windows requires a **shared FFmpeg 4–8** installation. Set `FFMPEG_DIR` to the directory containing `ffmpeg.exe`, `ffprobe.exe` and `avcodec-*.dll`, or supply it with `--ffmpeg-bin`. See [environment troubleshooting](TROUBLESHOOTING.md).
+Run from the repository root with `uv`, Git, FFmpeg and `ffprobe` installed. Use Python 3.12 on Apple Silicon, as shown below. On Windows use `--python 3.11` for the tested CUDA environment. TorchCodec on Windows requires a shared FFmpeg 4–8 installation. Set `FFMPEG_DIR` to the directory containing `ffmpeg.exe`, `ffprobe.exe` and `avcodec-*.dll`, or supply it with `--ffmpeg-bin`. See [environment troubleshooting](TROUBLESHOOTING.md).
 
 ```powershell
 uv sync --project 02_code --frozen --python 3.12
@@ -26,7 +32,7 @@ For a new checkout, download and prepare the input videos once. The helper fetch
 uv run --project 02_code --frozen python 02_code/src/tools/prepare_ravdess_inputs.py
 ```
 
-Choose a new output directory. Preview the commands, then start the full run. The commands below use the downloader's input location and the platform default (CPU on macOS, CUDA on Windows). **To reproduce the Mac release, add `--device mps` to both commands** or follow the [full MPS example](docs/MACOS.md#run-and-verify-the-full-corpus). Use `--input-root` for an existing video collection. For parallel CPU tracking, pass `--device cpu --tracking-workers N`.
+Choose a new output directory. Preview the commands, then start the full run. The commands below use the downloader's input location and the platform default (CPU on macOS, CUDA on Windows). To reproduce the Mac release, add `--device mps` to both commands or follow the [full MPS example](docs/MACOS.md#run-and-verify-the-full-corpus). Use `--input-root` for an existing video collection. For parallel CPU tracking, pass `--device cpu --tracking-workers N`.
 
 ```powershell
 uv run --project 02_code --frozen python 02_code/src/run_release.py --output-root 01_data/release_run --plan
@@ -37,7 +43,7 @@ The runner performs extraction, decodes source videos for QC, preserves the pre-
 
 ## Generate quality control
 
-A full release run generates QC automatically. To regenerate **post-correction raw-motion QC** for an existing output directory, point the command at the parent of `01_raw_motion/`. This requires the matching source MP4s. Use `--input-root` if they are outside the default location.
+A full release run generates QC automatically. To regenerate post-correction raw-motion QC for an existing output directory, point the command at the parent of `01_raw_motion/`. This requires the matching source MP4s. Use `--input-root` if they are outside the default location.
 
 ```powershell
 uv run --project 02_code --frozen python 02_code/src/run_release.py --raw-qc-only --output-root 01_data/release_run
@@ -53,7 +59,7 @@ uv run --project 02_code --frozen python 02_code/src/run_release.py --raw-qc-onl
 | `qc/challis_smoothing/` | Inspect smoothing settings, signal agreement and AU/blendshape clipping. The separate `gaze_angle_corrections.csv` records each negative smoothed magnitude set to zero. |
 | `qc/visualization_outputs_summary.json` | Verify 17,164 decoded MP4s across all seven views. |
 
-The reference Mac audit found out-of-frame landmark or mesh x/y coordinates in **86 trials and 2,853 distinct frames** (0.95%). The pipeline retained those trials. For the combined counts, count the rows and sum `flagged_frames` in `qc/raw_motion_report/out_of_frame_files.csv`. Summing the separate landmark and mesh counts would double-count overlapping frames. See [bounds, units and per-tool commands](docs/RAW_MOTION_QC.md).
+The reference Mac audit found out-of-frame landmark or mesh x/y coordinates in 86 trials and 2,853 distinct frames (0.95%). The pipeline retained those trials. For the combined counts, count the rows and sum `flagged_frames` in `qc/raw_motion_report/out_of_frame_files.csv`. Summing the separate landmark and mesh counts would double-count overlapping frames. See [bounds, units and per-tool commands](docs/RAW_MOTION_QC.md).
 
 ### Generate Supplemental 3
 
@@ -81,7 +87,7 @@ The workbook generator reads the full pre- and post-correction audits, raw track
 
 ## Machine configuration and runtime
 
-The December 25–26, 2026 (UTC) Mac build took **7 h 55 min 15 s** from input validation through archive verification. This includes 5 h 12 min 22 s for tracking and 2 h 10 min 56 s for video rendering. Installation and the RAVDESS download are separate.
+The December 25–26, 2026 (UTC) Mac build took 7 h 55 min 15 s from input validation through archive verification. This includes 5 h 12 min 22 s for tracking and 2 h 10 min 56 s for video rendering. Installation and the RAVDESS download are separate.
 
 | Component | Reference build |
 | --- | --- |
