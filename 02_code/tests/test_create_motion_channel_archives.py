@@ -8,6 +8,7 @@ from argparse import Namespace
 from pathlib import Path
 
 import pytest
+
 from tools import create_motion_channel_archives as channels
 from tools.create_release_archives import build_archive_specs, sha256_file
 
@@ -15,6 +16,7 @@ from tools.create_release_archives import build_archive_specs, sha256_file
 def configure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, dry_run: bool = False,
 ) -> Namespace:
+    monkeypatch.setattr("tools.release_metadata.WORKING_WIDTHS", {"01_raw_motion": 4, "02_smoothed_motion": 3})
     args = Namespace(
         raw_root=tmp_path / "raw", smoothed_root=tmp_path / "smooth",
         video_root=tmp_path / "video", output_dir=tmp_path / "out",
@@ -24,7 +26,12 @@ def configure(
         for channel, code in (("speech", "01"), ("song", "02")):
             actor = root / channel / "Actor_01"
             actor.mkdir(parents=True)
-            (actor / f"01-{code}-01-01-01-01-01.csv").write_text("frame,value\n0,1\n")
+            stem = f"01-{code}-01-01-01-01-01"
+            path = actor / f"{stem}.csv"
+            if root == args.raw_root:
+                path.write_text(f",value,input,frame\n0,1,Actor_01/{stem}.mp4,0\n")
+            else:
+                path.write_text(f"frame,value,input\n0,1,Actor_01/{stem}.mp4\n")
     monkeypatch.setattr(channels, "parse_args", lambda: args)
     monkeypatch.setattr(channels, "validate_qc_evidence", lambda args: {})
 
@@ -56,6 +63,8 @@ def test_channel_archives_preserve_member_roots_and_write_matching_checksums(
         assert record["compression"] == "deflate-9"
         with zipfile.ZipFile(archive_path) as archive:
             assert len(archive.namelist()) == 1
+            label = f",Audiovisual,{channel.title()},Neutral,Normal,S1,R1,A1,0.000000000,"
+            assert label.encode() in archive.read(archive.namelist()[0])
             assert archive.namelist()[0].startswith(f"{specs[index // 2].member_root}/{channel}/Actor_01/")
     assert (args.output_dir / "motion_channel_SHA256SUMS.txt").read_text().splitlines() == [
         f"{record['archive_sha256']}  {record['archive_name']}" for record in records
@@ -75,3 +84,19 @@ def test_channel_mismatch_is_rejected_before_writing(tmp_path: Path, monkeypatch
     with pytest.raises(ValueError, match="Incorrect RAVDESS channel"):
         channels.main()
     assert not args.output_dir.exists()
+
+
+def test_misaligned_overwrite_preserves_previous_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    args = configure(tmp_path, monkeypatch)
+    channels.main()
+    baseline = {p: p.read_bytes() for p in args.output_dir.iterdir()}
+    raw = next((args.raw_root / "speech").rglob("*.csv"))
+    raw.write_text(raw.read_text().replace("0,1,", "0,2,"))
+    smooth = next((args.smoothed_root / "song").rglob("*.csv"))
+    smooth.write_text(smooth.read_text() + f"1,2,Actor_01/{smooth.stem}.mp4\n")
+    args.overwrite = True
+    with pytest.raises(ValueError, match="frame counts"):
+        channels.main()
+    assert {p: p.read_bytes() for p in args.output_dir.iterdir()} == baseline

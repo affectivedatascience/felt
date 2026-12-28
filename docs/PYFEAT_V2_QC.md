@@ -1,6 +1,8 @@
 # Py-Feat 2 Extraction QC
 
-Run QC from `02_code/` after raw extraction is complete.
+Run QC from `02_code/` after raw extraction is complete. Use the working
+CSVs in `01_raw_motion/`. Stage 5 adds [eight columns](../DATA_DICTIONARY.md#ravdess-factors-and-frame-time)
+to the copies in the release ZIP after extraction QC.
 
 ## 1. Decoded frame counts and frame sequences
 

@@ -31,7 +31,7 @@ CODE_ROOT = Path(__file__).resolve().parents[1]
 if str(CODE_ROOT) not in sys.path:
     sys.path.insert(0, str(CODE_ROOT))
 
-from utils.ffmpeg_runtime import configure_ffmpeg_dlls, prepare_ffmpeg_cli  # noqa: E402
+from utils.ffmpeg_runtime import configure_ffmpeg_dlls, prepare_ffmpeg_cli
 
 AU_COLUMNS = [
     "AU01", "AU02", "AU04", "AU05", "AU06", "AU07", "AU09", "AU10",
@@ -161,8 +161,10 @@ def frame_values(data: pd.DataFrame) -> np.ndarray:
 
 
 def time_values(data: pd.DataFrame, fps: float) -> np.ndarray:
-    if "approx_time" in data:
-        values = pd.to_numeric(data["approx_time"], errors="coerce").to_numpy(float)
+    for column in ("Time", "approx_time"):
+        if column not in data:
+            continue
+        values = pd.to_numeric(data[column], errors="coerce").to_numpy(float)
         if np.isfinite(values).all():
             return values
     return frame_values(data).astype(float) / fps

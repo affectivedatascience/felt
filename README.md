@@ -6,6 +6,12 @@ In RAVDESS, 24 actors perform two sentences with different emotions and levels o
 
 FELT covers 2,452 audiovisual recordings (1,440 speech and 1,012 song) and 299,854 frames. For each recording, the pipeline generates raw and smoothed CSV files with one row per frame, plus seven visualization videos. It also checks data quality and packages the dataset for sharing.
 
+## Use the released data
+
+Start with the [worked Python example](docs/WORKED_EXAMPLE.md) to load a trial, select experimental conditions and reconstruct facial motion over time. You can use the released CSVs without running the tracking pipeline.
+
+Each row in the raw and smoothed motion ZIPs includes the seven RAVDESS factors (`Modality`, `Channel`, `Emotion`, `Intensity`, `Statement`, `Repetition` and `Actor`) and `Time` in seconds from the first source frame. Match rows across the two datasets using `input` and `frame`. For example, `Emotion = Happy` describes the actor's assigned condition. The separate `Happy` score estimates the expression in an individual frame.
+
 For details, see the [processing methods](docs/DATASET_PROCESSING_WRITEUP.md), [data dictionary](DATA_DICTIONARY.md), [raw-motion QC measures](docs/RAW_MOTION_QC.md) and [validation record](docs/REPRODUCIBILITY_VALIDATION.md).
 
 ## Reproduce the dataset
@@ -107,6 +113,8 @@ The December 25–26, 2026 (UTC) Mac build took 7 h 55 min 15 s from input valid
 | `03_smoothed_video/felt_visualization_set/{speech,song}/` | AU heatmap, blendshape heatmap, AU-driven mesh animation, and contour/tessellation versions of both landmark-only and source-overlay videos. |
 | `04_release_archives/` | `01_raw_motion.zip`, `02_smoothed_motion.zip`, `03_smoothed_video.zip`, `release_manifest.json`, and `SHA256SUMS.txt`. |
 | `05_supplemental/` | `Supplemental_3_QC.xlsx` for the manuscript, generated locally on full runs. |
+
+Stage 5 adds the [eight analysis columns](DATA_DICTIONARY.md#ravdess-factors-and-frame-time) during packaging. The working CSVs in `01_raw_motion/` and `02_smoothed_motion/` retain their original layout for smoothing and QC.
 
 The three ZIPs, manifest and checksums form the dataset release. The checksums cover those three ZIPs. Keep `qc_evidence_paths.json` local because it contains absolute paths. For a collaborator, optionally build `04_release_archives/paper_qc.zip` after packaging. It collects the audits, diagnostic plots, smoothing evidence, video QC, timings, manifest and checksums from the same build.
 

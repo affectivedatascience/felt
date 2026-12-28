@@ -86,7 +86,9 @@ outputs and greatly increases runtime.
 The default preflight requires the exact 2,452 relative trial paths in the
 approved calibration corpus. Check for missing files, inclusion of `062/`, or
 an incorrect raw root. `--require-calibration-content-match` additionally
-checks exact published normalized raw bytes.
+checks the exact bytes of the corrected raw working CSVs used for calibration.
+Point stage 3 at the working `01_raw_motion/` directory. CSVs extracted
+from the release ZIP have eight extra columns and different hashes.
 
 `--allow-input-manifest-mismatch` is for a documented non-release application,
 not a way to bypass a failed official run. If a fresh Detectorv2 run has the
@@ -128,10 +130,11 @@ to rebuild from the intended sources. This also applies to channel exports.
 
 ## Disk and runtime planning
 
-The current uncompressed outputs are approximately 6.46 GiB raw CSVs,
-10.46 GiB smoothed CSVs, and 10.71 GiB canonical MP4s. Building release ZIPs
-requires additional space roughly equal to their final archive sizes, plus
-temporary space for the archive currently being written. Keep protected
+The uncompressed working outputs are approximately 6.46 GiB raw CSVs,
+10.46 GiB smoothed CSVs, and 10.71 GiB canonical MP4s. Stage 5 builds new
+ZIPs in a temporary directory and checks the pair of motion tables before
+replacing files. A full rebuild requires enough free space for all three
+new archives alongside any previous release. Keep protected
 backups outside the working output tree.
 
 Full Detectorv2 extraction and seven-view rendering are long-running compute

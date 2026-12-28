@@ -67,17 +67,23 @@ The workbook records the source revision, dates and device for each run.
 | Speech trials | 1,440 |
 | Song trials | 1,012 |
 | Raw Detectorv2 CSVs | 2,452 |
-| Frame rows | 299,854 |
 | Smoothed CSVs | 2,452 |
+| Frame rows in each motion dataset | 299,854 |
+| Columns per released raw CSV | 2,192 |
+| Columns per released smoothed CSV | 2,191 |
 | Canonical views | 7 |
 | MP4s per view | 2,452 |
 | Total canonical MP4s | 17,164 |
 | Full-run QC supplement | One eight-sheet XLSX workbook |
 
-Released CSV source references use `Actor_XX/filename.mp4`, not extraction-host
-absolute paths. The 2026-09-06 cleanup migrated this metadata token in the
-existing raw and smoothed trees without parsing or reserializing any numerical
-column. Its audit is
+Each released motion CSV includes the [seven RAVDESS factors and frame time](DATA_DICTIONARY.md#ravdess-factors-and-frame-time).
+These eight columns must match across raw and smoothed files for each
+`input` and `frame` pair. Removing columns 2–9 from a packaged row must
+recover the original working row with no changes to measurement precision.
+
+Released CSV source references use `Actor_XX/filename.mp4`. On 2026-09-06
+the project standardized these references in the raw and smoothed working
+files without parsing or rewriting any numerical values. Its audit is
 `01_data/02_output/qc/source_reference_normalization.csv` in the working data
 tree. Protected pre-cleanup archive hashes remain documented in
 `docs/REPRODUCIBILITY_BASELINE.md`.
@@ -86,8 +92,13 @@ tree. Protected pre-cleanup archive hashes remain documented in
 
 Inventory, RAVDESS identities, CSV schema, frame indices, row counts,
 correction targets, smoothing configuration, and view types must match
-exactly. Published normalized raw archives can also be checked byte-for-byte
-with the strict smoothing preflight flag.
+exactly. Compare files at the same stage of processing. The comparator
+requires exact agreement on `frame` and `Time` even when measurements
+have a numerical tolerance.
+Stage 3's `--require-calibration-content-match` checks the corrected
+raw working files against the approved calibration hashes. Stage 5 adds the
+eight export columns after that check, so the archived CSVs have different
+hashes.
 
 A fresh Detectorv2 run on a different supported GPU, driver, or operating
 system may exhibit small floating-point differences. Such a run is
@@ -114,7 +125,7 @@ Video container bytes may differ across compatible FFmpeg builds. Acceptance
 therefore uses product identity, decoded frame count, dimensions, frame rate,
 codec/profile, and successful decoding. Archive SHA-256 values identify one
 packaged release build, while `content_manifest_sha256` identifies the ordered
-source payloads used by the packager.
+member paths and file contents inside each ZIP.
 
 ## Current verified evidence
 
@@ -148,7 +159,7 @@ workbook and rebuild affected archives before sharing the outputs.
 The Mac run passed the independent decoded-frame and stream checks for
 all 17,164 MP4s, exactly 2,452 per view. Stage 5 requires the passing QC
 summaries and inventory. It checks ZIP member names, CRCs and SHA-256
-content digests against the current source files before reusing any archive.
+content digests against the expected exported files before reusing any archive.
 
 ## Reproducibility limits
 

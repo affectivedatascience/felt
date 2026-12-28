@@ -24,6 +24,24 @@ See the [reference commands](MACOS.md#run-and-verify-the-full-corpus) and
 and interpretation. The earlier Windows and September runs below use
 historical settings.
 
+## RAVDESS metadata export on Apple Silicon
+
+The [packaging step](../PIPELINE.md#add-metadata-to-an-existing-release)
+added seven trial labels and elapsed seconds to the corrected reference
+release. A 34-trial subset covered every actor, both channels and all eight
+emotions. Packaging the working CSVs and repackaging the same trials from
+the original ZIPs produced identical motion archives. Py-Feat read all 68
+exported test tables and returned the same action units, emotion scores,
+head poses and gaze measurements.
+
+Across all 2,452 original audiovisual recordings, the first decoded frame
+had timestamp zero. All 299,854 decoded timestamps matched
+`frame * 1001 / 30000` seconds. An independent check validated the labels
+against each filename and the times to nine decimal places in both motion
+archives. Removing the eight added columns recovered all 4,904 original
+CSVs byte for byte. The video archive retained its SHA-256 checksum.
+The export required no new tracking, smoothing or video encoding.
+
 ## Windows CUDA reproduction, December 19, 2026
 
 This earlier build ran on Windows 11 Home 26H2 (build 26300.10251) with an

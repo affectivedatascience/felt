@@ -1,41 +1,61 @@
 # FELT v2 data dictionary
 
-Each raw and smoothed FELT v2 CSV represents one full audiovisual RAVDESS
-trial, with one row per decoded source frame. Raw CSVs have 2,184 columns.
-Current smoothed CSVs have 2,183 columns, beginning with `frame`. Older
-smoothed archives used the raw column layout.
+Each CSV represents one audiovisual RAVDESS trial and contains one row per
+decoded source frame. Each motion archive covers 2,452 trials and 299,854
+frames. Match the same observation across archives using `input` and `frame`.
+
+| Motion archive | First column | Columns in working CSV | Columns in released CSV |
+| --- | --- | ---: | ---: |
+| `01_raw_motion.zip` | Saved row index (blank header) | 2,184 | 2,192 |
+| `02_smoothed_motion.zip` | `frame` | 2,183 | 2,191 |
+
+## RAVDESS factors and frame time
+
+Stage 5 inserts these fields in columns 2–9 of each released CSV. The first
+seven repeat for the duration of the trial. Their order and values follow
+the seven two-digit codes of the original RAVDESS filename.
+
+| Column | RAVDESS code mapping or calculation |
+| --- | --- |
+| `Modality` | 01 Audiovisual, 02 Video-only, 03 Audio-only. Only 01 appears in FELT. |
+| `Channel` | 01 Speech, 02 Song |
+| `Emotion` | 01 Neutral, 02 Calm, 03 Happy, 04 Sad, 05 Angry, 06 Fearful, 07 Disgust, 08 Surprise |
+| `Intensity` | 01 Normal, 02 Strong |
+| `Statement` | 01 S1 (“Kids are talking by the door”), 02 S2 (“Dogs are sitting by the door”) |
+| `Repetition` | 01 R1, 02 R2 |
+| `Actor` | 01–24 map to A1–A24, without leading zeros. Actor A18 has speech trials only. |
+| `Time` | Elapsed seconds from the first source frame, calculated as `frame * 1001 / 30000` and written to nine decimal places. |
+
+For example, `01-01-06-01-02-01-12.mp4` gives
+`Audiovisual, Speech, Fearful, Normal, S2, R1, A12`.
+At the source frame rate of `30000/1001` frames per second, frame 0 has
+`Time = 0.000000000` and frame 30 has `Time = 1.001000000`. The [worked example](docs/WORKED_EXAMPLE.md)
+shows how to select trials and plot measurements against source time.
 
 ## File and row identity
 
-Output paths follow
-`{speech|song}/Actor_XX/<RAVDESS-seven-field-stem>.csv`. The filename fields are
-modality, vocal channel, emotion, intensity, statement, repetition, and actor.
+Within each motion directory, the path is
+`{speech|song}/Actor_XX/<RAVDESS-seven-field-stem>.csv`.
 
 | Column | Count | Meaning |
 | --- | ---: | --- |
 | blank header (pandas reads `Unnamed: 0`) | 1 in raw | Saved zero-based pandas row index. It equals `frame` in accepted files. |
-| `frame` | 1 | Zero-based decoded source-frame number; contiguous with no gaps or duplicates. |
-| `approx_time` | 1 | Py-Feat display timestamp for the frame. Use `frame` and the video rate for precise alignment. |
-| `input` | 1 | Portable source identifier, `Actor_XX/filename.mp4`; not a bundled file path. |
-| `FrameHeight`, `FrameWidth` | 2 | Processed frame dimensions in pixels; 720 and 1,280 for this release. |
-
-The full release contains 299,854 frame rows. CSV row count equals decoded
-source-video frame count for every trial.
+| `frame` | 1 | Zero-based decoded source-frame number, contiguous with no gaps or duplicates. |
+| `approx_time` | 1 | Py-Feat display timestamp in whole minutes and seconds (`MM:SS`). Use `Time` for subsecond alignment. |
+| `input` | 1 | Portable source identifier, `Actor_XX/filename.mp4`. The original MP4s are distributed separately. |
+| `FrameHeight`, `FrameWidth` | 2 | Processed frame dimensions of 720 and 1,280 pixels, respectively. |
 
 ## Py-Feat interoperability
 
-Raw FELT CSV files retain the Py-Feat 2.0.3 `Detectorv2` tabular schema and can be
-loaded for measurement-based Py-Feat analyses. The `input` column contains a
-portable RAVDESS-relative identifier rather than an absolute path from the
-extraction machine. This makes the CSVs relocatable, but functions that reopen
-the original image or video require the identifier to be rebased to the user's
-local RAVDESS directory after loading.
+Raw working CSVs use the Py-Feat 2.0.3 `Detectorv2` layout. The release
+preserves the original fields and their relative order. Use column names
+when selecting measurements. For tools that require the exact working
+layout, drop the eight export fields after loading a released CSV. Stage 3
+moves `frame` to the front of the smoothed table and omits the redundant
+saved index.
 
-The raw FELT CSVs are compatible Detectorv2 tables with the documented missing
-output repair and portable source-reference normalization. The smoothed FELT
-CSVs contain FELT-derived filtered measurements. Read them with a named
-`frame` column (for example, `pandas.read_csv(path)`). Stage 3 moves the
-detector's frame number to the front and omits the matching saved index.
+To reopen the source video, resolve `input` relative to the local RAVDESS
+directory. For originals in numeric folders, `Actor_12` maps to `12`.
 
 ## Face detection and 2D geometry
 
@@ -91,8 +111,9 @@ to `[0,1]`, and clipping counts are retained in smoothing QC.
 | `Neutral`, `Happy`, `Sad`, `Surprise`, `Fear`, `Disgust`, `Anger` | 7 | Detectorv2 emotion scores in `[0,1]`; row sums are approximately one within output precision. | No |
 | `valence`, `arousal` | 2 | Continuous Detectorv2 affect estimates. | No |
 
-These are model estimates and should not be treated as RAVDESS ground-truth
-labels. Ground-truth emotion and intensity are encoded in the filename.
+Use `Emotion` and `Intensity` for the assigned RAVDESS conditions. A column
+such as `Happy` records a model score for each frame, including frames from
+trials assigned a different emotion.
 
 ## Identity outputs
 
@@ -103,7 +124,7 @@ labels. Ground-truth emotion and intensity are encoded in the filename.
 
 Identity-label fragmentation is a tracker diagnostic. In this release, 1,124
 trials contain more than one tracker label even though every frame has one CSV
-row. Use the filename actor field—not `Identity`—as participant identity.
+row. Use the `Actor` column for participant identity.
 
 ## 478-point mesh
 

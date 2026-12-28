@@ -148,8 +148,14 @@ uv run python src/5_package_release.py
 
 Release files are written to `01_data/02_output/04_release_archives/`.
 
-The dry run checks the QC evidence and source inventories. During packaging,
-stage 5 checks the contents of each ZIP against the source files, including
+The dry run checks the QC evidence and source inventories. Stage 5 adds the
+[seven RAVDESS factors and frame time](DATA_DICTIONARY.md#ravdess-factors-and-frame-time)
+to each CSV as it writes the motion ZIPs. It leaves the working tables in
+`01_raw_motion/` and `02_smoothed_motion/` unchanged. Use these working tables
+for QC and smoothing. Use the packaged tables for the
+[worked example](docs/WORKED_EXAMPLE.md).
+
+Stage 5 verifies ZIP contents against the expected exports, including
 when filenames and sizes are unchanged. If an archive is stale, first verify
 that the sources and QC belong to the intended run. Then use
 `uv run python src/5_package_release.py --overwrite` to rebuild all three
@@ -163,8 +169,26 @@ uv run python src/tools/create_motion_channel_archives.py --dry-run
 uv run python src/tools/create_motion_channel_archives.py
 ```
 
-These supplement the unified archives and write their own manifest and
-SHA-256 checksum file in the same output directory.
+These use the same CSV layout as the unified archives and write their own
+manifest and SHA-256 checksum file in the same output directory.
+
+## Add metadata to an existing release
+
+For an earlier FELT release with the same working CSV layouts and no
+factor columns, use the following command from `02_code/`. Choose a new
+output directory. The source directory must contain all three original
+archives, `release_manifest.json` and `SHA256SUMS.txt`.
+
+```sh
+uv run python src/tools/repackage_release.py --source-dir ../01_data/original/04_release_archives --output-dir ../01_data/review/04_release_archives
+```
+
+The tool verifies the original archive checksums, runs the same CSV export
+as Stage 5 and compares the raw and smoothed frame counts for every trial.
+It copies the video ZIP unchanged and writes a new manifest and checksums.
+The review directory appears only after all checks pass. Allow space for
+a second set of archives. The original release and Supplemental 3 stay
+in place. Fresh pipeline runs already include these columns.
 
 ## Optional custom roots
 
