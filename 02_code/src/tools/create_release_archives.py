@@ -9,9 +9,11 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import uuid
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,8 +21,9 @@ CODE_ROOT = Path(__file__).resolve().parents[1]
 if str(CODE_ROOT) not in sys.path:
     sys.path.insert(0, str(CODE_ROOT))
 
-from tools.validate_ravdess_inputs import EXPECTED_COUNTS  # noqa: E402
-from utils.felt_paths import (  # noqa: E402
+from tools.release_metadata import enrich_motion_csv
+from tools.validate_ravdess_inputs import EXPECTED_COUNTS
+from utils.felt_paths import (
     OUTPUT_DIR,
     RAW_MOTION_DIR,
     RELEASE_ARCHIVE_DIR,
@@ -34,6 +37,7 @@ from utils.felt_paths import (  # noqa: E402
 
 RELEASE_SCHEMA_VERSION = 1
 TRIAL_COUNT = EXPECTED_COUNTS["full_av"]
+FRAME_COUNT = 299854
 VIEWS_PER_TRIAL = 7
 FIXED_ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 CANONICAL_VIDEO_ROOT = SMOOTHED_VIDEO_DIR / "felt_visualization_set"
@@ -165,9 +169,9 @@ def load_json(path: Path) -> dict[str, object]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"Cannot read required QC evidence: {path}") from exc
+        raise ValueError(f"Cannot read required JSON file: {path}") from exc
     if not isinstance(payload, dict):
-        raise ValueError(f"QC evidence must be a JSON object: {path}")
+        raise TypeError(f"Expected a JSON object: {path}")
     return payload
 
 
@@ -215,7 +219,7 @@ def validate_qc_evidence(args: argparse.Namespace) -> dict[str, str]:
     videos = trials * VIEWS_PER_TRIAL
     raw_expected = {
         "files_checked": trials,
-        "total_extracted_rows": verify_subset(args) if stems else 299854,
+        "total_extracted_rows": verify_subset(args) if stems else FRAME_COUNT,
         "schema_mismatch_files": 0,
         "missing_required_column_files": 0,
         "input_path_missing_files": 0,
@@ -383,6 +387,98 @@ def verify_archive(archive_path: Path, expected_members: list[str]) -> str:
         raise ValueError(f"Invalid ZIP archive: {archive_path}") from exc
 
 
+def archive_record(path: Path, member_root: str, digest: str) -> dict[str, object]:
+    """Describe the published payload, including any export-only columns."""
+    with zipfile.ZipFile(path) as archive:
+        members = archive.infolist()
+        size = sum(m.file_size for m in members)
+        compression = "deflate-9" if members[0].compress_type == zipfile.ZIP_DEFLATED else "stored"
+    return {
+        "archive_name": path.name,
+        "archive_sha256": sha256_file(path),
+        "archive_size_bytes": path.stat().st_size,
+        "compression": compression,
+        "content_manifest_algorithm": "sha256(member_path,NUL,file_sha256,newline)",
+        "content_manifest_sha256": digest,
+        "file_count": len(members),
+        "member_root": member_root,
+        "source_total_bytes": size,
+    }
+
+
+def build_motion_archive(
+    path: Path, member_root: str, names: list[str], read: Callable[[str], bytes],
+    *, overwrite: bool = False,
+) -> tuple[dict[str, object], dict[str, int]]:
+    """Export either working files or a verified earlier ZIP, one trial at a time."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    reuse = path.exists() and not overwrite
+    frames: dict[str, int] = {}
+    entries = []
+    try:
+        writer = nullcontext(None) if reuse else zipfile.ZipFile(temporary, "x")
+        with writer as archive:
+            for i, name in enumerate(names, 1):
+                stem = Path(name).stem
+                if stem in frames or not name.startswith(member_root + "/"):
+                    raise ValueError(f"Duplicate trial or incorrect component: {name}")
+                data, frames[stem] = enrich_motion_csv(name, read(name))
+                entries.append((name, hashlib.sha256(data).hexdigest()))
+                if archive is not None:
+                    archive.writestr(_zip_info(name, zipfile.ZIP_DEFLATED), data, compresslevel=9)
+                if i == 1 or i % 100 == 0 or i == len(names):
+                    print(f"{path.name} [{i}/{len(names)}] {name}", flush=True)
+        digest = verify_archive(path if reuse else temporary, names)
+        if digest != _manifest_digest(entries):
+            raise ValueError(f"{path}: exported CSVs differ from expected data. Rebuild with --overwrite.")
+        if not reuse:
+            os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return archive_record(path, member_root, digest), frames
+
+
+def export_motion_files(
+    spec: ArchiveSpec, files: list[Path], output_dir: Path, *, overwrite: bool
+) -> tuple[dict[str, object], dict[str, int]]:
+    sources = {member_name(spec, file): file for file in files}
+    return build_motion_archive(
+        output_dir / spec.archive_name, spec.member_root, list(sources),
+        lambda name: sources[name].read_bytes(), overwrite=overwrite,
+    )
+
+
+def check_motion_frames(
+    raw: dict[str, int], smoothed: dict[str, int], *, full: bool,
+) -> None:
+    if raw != smoothed:
+        raise ValueError("Raw and smoothed trial inventories or frame counts differ.")
+    if full and (len(raw) != TRIAL_COUNT or sum(raw.values()) != FRAME_COUNT):
+        raise ValueError("Expected 2,452 trials and 299,854 frames per motion archive.")
+
+
+@contextmanager
+def stage_release(output: Path) -> Iterator[Path]:
+    """Protect an earlier release from failed builds and validation errors."""
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output, prefix=".felt-stage-") as directory:
+        staging = Path(directory)
+        yield staging
+        # Publish only after every archive and the paired trial counts pass.
+        for path in sorted(staging.iterdir(), key=lambda p: p.suffix != ".zip"):
+            os.replace(path, output / path.name)
+
+
+def archive_directory(
+    spec: ArchiveSpec, output: Path, staging: Path, *, overwrite: bool,
+) -> Path:
+    """Check any reusable archive in place and build new ones in staging."""
+    if not overwrite and (output / spec.archive_name).exists():
+        return output
+    return staging
+
+
 def write_release_metadata(
     output_dir: Path,
     records: list[dict[str, object]],
@@ -428,40 +524,29 @@ def main() -> None:
         return
 
     output_dir = args.output_dir.resolve()
-    records: list[dict[str, object]] = []
-    for spec, files in inventories:
-        print(f"Building {spec.archive_name}")
-        archive_path, content_digest = _create_verified_archive(
-            spec,
-            files,
-            output_dir,
-            overwrite=args.overwrite,
+    with stage_release(output_dir) as staging:
+        records = []
+        frame_counts = []
+        for spec, files in inventories[:2]:
+            print(f"Building {spec.archive_name}")
+            target = archive_directory(spec, output_dir, staging, overwrite=args.overwrite)
+            record, counts = export_motion_files(spec, files, target, overwrite=args.overwrite)
+            frame_counts.append(counts)
+            records.append(record)
+            print(f"Verified {spec.archive_name}")
+        check_motion_frames(*frame_counts, full=not args.stem)
+
+        video, files = inventories[2]
+        print(f"Building {video.archive_name}")
+        target = archive_directory(video, output_dir, staging, overwrite=args.overwrite)
+        path, digest = _create_verified_archive(video, files, target, overwrite=args.overwrite)
+        records.append(archive_record(path, video.member_root, digest))
+        print(f"Verified {video.archive_name}")
+        write_release_metadata(staging, records, args.stem)
+        (staging / "qc_evidence_paths.json").write_text(
+            json.dumps(evidence, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
         )
-        records.append(
-            {
-                "archive_name": spec.archive_name,
-                "archive_sha256": sha256_file(archive_path),
-                "archive_size_bytes": archive_path.stat().st_size,
-                "compression": (
-                    "deflate-9"
-                    if spec.compression == zipfile.ZIP_DEFLATED
-                    else "stored"
-                ),
-                "content_manifest_algorithm": (
-                    "sha256(member_path,NUL,file_sha256,newline)"
-                ),
-                "content_manifest_sha256": content_digest,
-                "file_count": len(files),
-                "member_root": spec.member_root,
-                "source_total_bytes": sum(path.stat().st_size for path in files),
-            }
-        )
-        print(f"Verified {archive_path}")
-    write_release_metadata(output_dir, records, args.stem)
-    (output_dir / "qc_evidence_paths.json").write_text(
-        json.dumps(evidence, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
     print(f"Release metadata: {output_dir / 'release_manifest.json'}")
     print(f"Checksums: {output_dir / 'SHA256SUMS.txt'}")
 

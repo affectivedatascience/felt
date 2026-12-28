@@ -4,7 +4,7 @@
 
 FELT v2 pairs each full audiovisual RAVDESS speech or song trial with one raw
 tracking CSV, one smoothed CSV and seven visualization videos. In this release,
-**raw** means the unsmoothed measurements after one documented repair. The
+raw means the unsmoothed measurements after one documented repair. The
 pre-repair audit preserves the original error.
 
 The reference build used Apple Silicon and PyTorch's Metal Performance
@@ -72,7 +72,7 @@ numbered scripts under `02_code/src/` and the QC tools between them.
 | 3 | `3_clean_signals.py` | Apply approved cutoffs, record clipping and compare raw and smoothed signals. |
 | 4 | `4_generate_visualizations.py` | Render seven views per trial and verify every video by decoding it. |
 | Full-run QC | `tools/estimate_challis_cutoffs.py` and `tools/generate_supplemental_qc.py` | Re-estimate cutoffs from corrected raw data for comparison and build Supplemental 3. |
-| 5 | `5_package_release.py` | Check the inventories and QC summaries, package the three archives and write checksums. |
+| 5 | `5_package_release.py` | Check inventories and QC summaries, add trial labels and time to each exported CSV, verify the three archives and write checksums. |
 
 The reference run used eight workers for source frame counts, 12 for
 smoothing and cutoff estimation, eight for rendering and 16 for video QC.
@@ -88,7 +88,7 @@ face detection threshold of 0.83 and an identity threshold of 0.8. Batch
 size one preserved the one-row-per-decoded-frame correspondence in all
 2,452 trials.
 
-Each raw CSV has 2,184 columns, including the saved row index and metadata.
+Each raw working CSV has 2,184 columns, including the saved row index and metadata.
 The [data dictionary](../DATA_DICTIONARY.md) defines the face box and
 confidence score, 68 two-dimensional landmarks, 478 three-dimensional mesh
 vertices, head pose, gaze, 20 Action Units (AUs), seven emotions, valence,
@@ -96,7 +96,7 @@ arousal, 52 blendshapes, 512 identity features and identity label.
 
 The `input` column uses a portable `Actor_XX/filename.mp4` reference in both
 input layouts. Stage 3 verifies that the saved index matches the zero-based
-`frame` field and removes the redundant index. The smoothed tables have
+`frame` field and removes the redundant index. The smoothed working tables have
 2,183 columns with `frame` first.
 
 ## 2. QC during and after extraction
@@ -226,7 +226,23 @@ towards the viewer's right.
 All 17,164 videos passed decoded frame count, codec, dimension and frame
 rate checks, with 2,452 videos per view.
 
-## 6. Provenance and evidence artifacts
+## 6. Released CSVs
+
+Stage 5 inserts eight fields immediately after the first column in each
+exported table. The seven RAVDESS labels follow the original filename
+order. The eighth field is the numeric `Time` column.
+The archived raw and smoothed CSVs contain 2,192 and 2,191 columns,
+respectively. The working tables used for calibration, smoothing and QC
+remain unchanged.
+
+For synchronization with the original RAVDESS recording, `Time` gives
+elapsed seconds at the source rate of `30000/1001` frames per second.
+The visualization videos play at 30 frames per second. Use the zero-based
+`frame` index to locate the same image in a visualization. See the
+[data dictionary](../DATA_DICTIONARY.md#ravdess-factors-and-frame-time)
+and [worked example](WORKED_EXAMPLE.md).
+
+## 7. Provenance and evidence artifacts
 
 Paths in this table are relative to the full run's output directory.
 

@@ -184,6 +184,7 @@ def test_subset_requires_exact_inventory_and_decoded_qc(
 ) -> None:
     from tools.generate_felt_visualization_set import organized_output_paths
 
+    monkeypatch.setattr("tools.release_metadata.WORKING_WIDTHS", {"01_raw_motion": 4, "02_smoothed_motion": 3})
     args = passing_release_qc
     stem = "01-01-01-01-01-01-18"
     relative = Path("speech", "Actor_18", stem + ".csv")
@@ -193,7 +194,10 @@ def test_subset_requires_exact_inventory_and_decoded_qc(
     for root in (args.raw_root, args.smoothed_root):
         path = root / relative
         path.parent.mkdir(parents=True)
-        path.write_text("frame,value\n0,1\n")
+        if root == args.raw_root:
+            path.write_text(f",value,input,frame\n0,1,Actor_18/{stem}.mp4,0\n")
+        else:
+            path.write_text(f"frame,value,input\n0,1,Actor_18/{stem}.mp4\n")
     videos = organized_output_paths(relative, args.video_root)
     for video in videos.values():
         video.parent.mkdir(parents=True)
@@ -226,8 +230,14 @@ def test_subset_requires_exact_inventory_and_decoded_qc(
     assert [r["file_count"] for r in manifest["archives"]] == [1, 1, 7]
     assert all(r["archive_name"].startswith("subset_") for r in manifest["archives"])
 
+    for record in manifest["archives"][:2]:
+        with zipfile.ZipFile(args.output_dir / record["archive_name"]) as z:
+            payload = z.read(z.namelist()[0])
+            assert b",Audiovisual,Speech,Neutral,Normal,S1,R1,A18,0.000000000," in payload
+            assert record["source_total_bytes"] == len(payload)
+
     previous = {p: p.read_bytes() for p in args.output_dir.iterdir()}
-    (args.smoothed_root / relative).write_text("frame,value\n0,9\n")
+    (args.smoothed_root / relative).write_text(f"frame,value,input\n0,9,Actor_18/{stem}.mp4\n")
     with pytest.raises(ValueError, match="--overwrite"):
         archives.main()
     assert {p: p.read_bytes() for p in args.output_dir.iterdir()} == previous

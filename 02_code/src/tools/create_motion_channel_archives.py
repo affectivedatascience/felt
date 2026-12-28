@@ -12,11 +12,13 @@ if str(CODE_ROOT) not in sys.path:
 
 from tools.create_release_archives import (
     ArchiveSpec,
+    archive_directory,
     build_archive_specs,
+    check_motion_frames,
     collect_files,
-    create_archive,
+    export_motion_files,
     parse_args,
-    sha256_file,
+    stage_release,
     validate_qc_evidence,
 )
 
@@ -49,27 +51,26 @@ def main() -> None:
             )
     if args.dry_run:
         return
-    records = []
-    for spec, files in inventories:
-        print(f"Building {spec.archive_name}", flush=True)
-        archive = create_archive(spec, files, args.output_dir, overwrite=args.overwrite)
-        records.append(
-            {
-                "archive_name": archive.name,
-                "file_count": len(files),
-                "compression": f"deflate-{spec.compresslevel}",
-                "archive_sha256": sha256_file(archive),
-                "archive_size_bytes": archive.stat().st_size,
-            }
+    with stage_release(args.output_dir) as staging:
+        records = []
+        trial_counts = {"01_raw_motion": {}, "02_smoothed_motion": {}}
+        for spec, files in inventories:
+            print(f"Building {spec.archive_name}", flush=True)
+            target = archive_directory(spec, args.output_dir, staging, overwrite=args.overwrite)
+            record, frames = export_motion_files(spec, files, target, overwrite=args.overwrite)
+            trial_counts[spec.member_root.split("/")[0]].update(frames)
+            records.append(record)
+            print(f"Verified {spec.archive_name}", flush=True)
+        check_motion_frames(
+            trial_counts["01_raw_motion"], trial_counts["02_smoothed_motion"], full=False
         )
-        print(f"Verified {archive}", flush=True)
-    (args.output_dir / "motion_channel_manifest.json").write_text(
-        json.dumps(records, indent=2) + "\n", encoding="utf-8"
-    )
-    (args.output_dir / "motion_channel_SHA256SUMS.txt").write_text(
-        "".join(f"{r['archive_sha256']}  {r['archive_name']}\n" for r in records),
-        encoding="ascii",
-    )
+        (staging / "motion_channel_manifest.json").write_text(
+            json.dumps(records, indent=2) + "\n", encoding="utf-8"
+        )
+        (staging / "motion_channel_SHA256SUMS.txt").write_text(
+            "".join(f"{r['archive_sha256']}  {r['archive_name']}\n" for r in records),
+            encoding="ascii",
+        )
 
 
 if __name__ == "__main__":

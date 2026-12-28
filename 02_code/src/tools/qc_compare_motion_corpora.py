@@ -80,6 +80,12 @@ def compare_file(
         rtol=rtol,
         equal_nan=True,
     )
+    # The frame clock is deterministic across platforms, even when model
+    # estimates differ slightly between hardware and library versions.
+    for column in ("frame", "Time"):
+        if column in numeric_columns:
+            i = numeric_columns.index(column)
+            close[:, i] = candidate_numeric[:, i] == reference_numeric[:, i]
     finite_pairs = np.isfinite(candidate_numeric) & np.isfinite(reference_numeric)
     absolute = np.zeros_like(candidate_numeric)
     np.subtract(candidate_numeric, reference_numeric, out=absolute, where=finite_pairs)

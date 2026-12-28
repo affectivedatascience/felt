@@ -9,7 +9,7 @@ SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from tools.qc_compare_motion_corpora import compare_file  # noqa: E402
+from tools.qc_compare_motion_corpora import compare_file
 
 
 def write_csv(path: Path, value: float, label: str = "Person_0") -> None:
@@ -43,3 +43,15 @@ def test_compare_file_rejects_numeric_and_text_differences(tmp_path: Path) -> No
     assert result.status == "failed"
     assert result.out_of_tolerance_cells == 1
     assert result.non_numeric_mismatches == 2
+
+
+def test_clock_values_must_match_even_with_model_tolerance(tmp_path: Path) -> None:
+    candidate = tmp_path / "candidate.csv"
+    reference = tmp_path / "reference.csv"
+    pd.DataFrame({"frame": [30], "Time": [1.001], "AU12": [0.6]}).to_csv(reference, index=False)
+    pd.DataFrame({"frame": [30], "Time": [1.001000001], "AU12": [0.6000001]}).to_csv(
+        candidate, index=False
+    )
+    result = compare_file("trial.csv", candidate, reference, atol=1e-6, rtol=1e-5)
+    assert result.status == "failed"
+    assert result.out_of_tolerance_cells == 1
