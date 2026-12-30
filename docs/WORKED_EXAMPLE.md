@@ -9,9 +9,11 @@ to compare the reconstruction with the recording.
 
 ## Run the example
 
-Use a release containing the seven condition columns and `Time`. From the
-repository root, replace `01_data/02_smoothed_motion.zip` with your file path.
-This command uses a small Python environment independent of the tracking pipeline.
+Download `02_smoothed_motion.zip` from [FELT v2 on Zenodo](https://zenodo.org/records/25732524).
+Save the ZIP in `01_data/` or substitute its path in the commands below.
+Run the commands from the repository root. You can leave the ZIP compressed.
+
+The first command uses a small Python environment independent of the tracking pipeline.
 
 ```sh
 uv run --no-project --python 3.12 --with numpy --with pandas --with plotly python 02_code/src/tools/worked_example.py 01_data/02_smoothed_motion.zip --output 01_data/examples/trial.html

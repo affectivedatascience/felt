@@ -1,8 +1,9 @@
 # FELT v2 data dictionary
 
-Each CSV represents one audiovisual RAVDESS trial and contains one row per
-decoded source frame. Each motion archive covers 2,452 trials and 299,854
-frames. Match the same observation across archives using `input` and `frame`.
+The [FELT v2 motion archives on Zenodo](https://zenodo.org/records/25732524)
+each cover 2,452 audiovisual RAVDESS trials and 299,854 frames. Each CSV
+represents one trial and contains one row per decoded source frame.
+Match the same observation across archives using `input` and `frame`.
 
 | Motion archive | First column | Columns in working CSV | Columns in released CSV |
 | --- | --- | ---: | ---: |

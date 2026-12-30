@@ -8,7 +8,9 @@ FELT covers 2,452 audiovisual recordings (1,440 speech and 1,012 song) and 299,8
 
 ## Use the released data
 
-Start with the [worked Python example](docs/WORKED_EXAMPLE.md) to load a trial, select experimental conditions and reconstruct facial motion over time. You can use the released CSVs without running the tracking pipeline.
+Download [FELT v2 from Zenodo](https://zenodo.org/records/25732524) for the raw and smoothed motion CSVs, visualization videos and data dictionary.
+
+The [worked Python example](docs/WORKED_EXAMPLE.md) shows how to load a trial, select experimental conditions and reconstruct facial motion over time. You only need `02_smoothed_motion.zip` to follow the example.
 
 Each row in the raw and smoothed motion ZIPs includes the seven RAVDESS factors (`Modality`, `Channel`, `Emotion`, `Intensity`, `Statement`, `Repetition` and `Actor`) and `Time` in seconds from the first source frame. Match rows across the two datasets using `input` and `frame`. For example, `Emotion = Happy` describes the actor's assigned condition. The separate `Happy` score estimates the expression in an individual frame.
 
@@ -116,7 +118,7 @@ The December 25–26, 2026 (UTC) Mac build took 7 h 55 min 15 s from input valid
 
 Stage 5 adds the [eight analysis columns](DATA_DICTIONARY.md#ravdess-factors-and-frame-time) during packaging. The working CSVs in `01_raw_motion/` and `02_smoothed_motion/` retain their original layout for smoothing and QC.
 
-The three ZIPs, manifest and checksums form the dataset release. The checksums cover those three ZIPs. Keep `qc_evidence_paths.json` local because it contains absolute paths. For a collaborator, optionally build `04_release_archives/paper_qc.zip` after packaging. It collects the audits, diagnostic plots, smoothing evidence, video QC, timings, manifest and checksums from the same build.
+Zenodo hosts the three ZIPs, release manifest, checksums and a data dictionary. The checksums cover the three ZIPs. Keep `qc_evidence_paths.json` local because it contains absolute paths. For a collaborator, optionally build `04_release_archives/paper_qc.zip` after packaging. It collects the audits, diagnostic plots, smoothing evidence, video QC, timings, manifest and checksums from the same build.
 
 ```powershell
 uv run --project 02_code --frozen python 02_code/src/tools/package_paper_qc.py --output-root 01_data/release_run
